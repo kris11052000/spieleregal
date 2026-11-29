@@ -47,6 +47,12 @@ Systemvoraussetzung: macOS 11 oder neuer bzw. Windows 10/11.
 - **Release-Kalender:** Kommende Spiele, DLCs und Editionen für die gewählten Plattformen, plus eigene Termine aus der Wunschliste. Mit einem Klick landet ein Eintrag samt Cover auf der Wunschliste.
 - **Physisch / Digital:** Jedes Spiel ist physisch (mit Zustand, Inventar-Nr. und Etikett) oder digital (mit Store, z. B. PlayStation Store, Steam, Game Pass). In der Bibliothek lässt sich danach filtern.
 - **Zubehör & Extras:** Controller, Headsets, VR, amiibo, Figuren, Steelbooks, Artbooks, Soundtracks, Merch. Jeweils mit Zustand, Wert, Inventar-Nr. (`ZB-0001`), Etikett und optionaler Verknüpfung zu einem Spiel.
+- **Lagerort:** Regal, Fach oder Kiste pro Spiel, Konsole und Zubehör. Filter und Gruppierung nach Lagerort, die Suche findet auch Lagerorte.
+- **Vollständigkeit im Detail:** Disc/Modul, Hülle, Anleitung, Inlays, Extras (bei Konsolen auch Karton, Netzteil, Kabel, Controller) einzeln abhaken. Filter „Unvollständig“.
+- **Region & Variante:** PAL, NTSC-U, NTSC-J …; Erstauflage, Platinum, Classics, Nintendo Selects, Fehldruck …
+- **Kauf & Garantie:** Händler, Garantie-Ende mit Hinweis in der Übersicht, Kaufbelege (PDF/Bild) und Zustandsfotos.
+- **Verleih:** An wen, seit wann, zurück bis wann – mit Überfällig-Hinweis, Verlauf und Übersicht.
+- **Genauere eBay-Schätzung:** Eigener Suchbegriff, Pflicht- und Ausschlusswörter pro Eintrag, Suche in der passenden eBay-Kategorie und eine Vorschau, in der unpassende Angebote abgewählt werden (die App merkt sich das). Jede Schätzung wird mit Datum gespeichert.
 - **Konsolen sortieren & gruppieren:** Konsolen werden nach Hersteller gruppiert (Nintendo, PlayStation, Xbox, Sega …) und lassen sich nach Name, Erscheinungsjahr, Wert, Wartung oder Datum sortieren.
 - **Checklisten-Bereiche:** Bereiche wie „Welt 1“ mit Punkten darunter. Ein Haken am Bereich hakt alle Punkte darin ab, Bereiche lassen sich einklappen. Schnell anlegen mit „Welt 1 > Level 1-1“.
 - **Checklisten:** Eigene Punkte oder Vorlagen pro Spiel, auf Wunsch mit „Fortschritt aus Liste“. Trophäen und Erfolge lassen sich als Checkliste übernehmen. Mit „Von Webseite“ wird eine Liste von einer Guide- oder Wiki-Seite importiert (Überschriften werden Gruppen, Listen und Tabellenzeilen werden Punkte), alternativ aus eingefügtem Text.

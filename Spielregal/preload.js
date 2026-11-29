@@ -38,6 +38,9 @@ contextBridge.exposeInMainWorld('api', {
   ebayEstimate: (q) => ipcRenderer.invoke('ebay:estimate', q),
   commonsSearch: (q) => ipcRenderer.invoke('commons:search', q),
   wikiImage: (names) => ipcRenderer.invoke('wiki:image', names),
+  attachAdd: (kind) => ipcRenderer.invoke('attach:add', kind),
+  attachOpen: (name) => ipcRenderer.invoke('attach:open', name),
+  attachDelete: (name) => ipcRenderer.invoke('attach:delete', name),
   webFetch: (url) => ipcRenderer.invoke('web:fetch', url),
   platform: process.platform,
   hasNativeMenu: true

@@ -287,6 +287,34 @@ function createXbox({ configFile, fetchImpl }) {
 // eBay: Wert aus aktuellen Angeboten schätzen (Browse API, ebay.de)
 // =====================================================================
 
+// eBay-Kategorien (eBay.de): Videospiele, Konsolen, Zubehör
+const EBAY_CATEGORY = { game: '139973', console: '139971', accessory: '54968' };
+
+// Wörter, die auf falsche Angebote hindeuten (ganze Wörter/Wortgruppen)
+const DEFAULT_EXCLUDE = {
+  game: ['defekt', 'bastler', 'leerhülle', 'leerhuelle', 'nur hülle', 'nur huelle', 'nur cover', 'ohne spiel', 'nur anleitung', 'nur box', 'konsole', 'console', 'konvolut', 'sammlung'],
+  console: ['defekt', 'bastler', 'ersatzteil', 'ersatzteile', 'leerhülle', 'nur hülle', 'nur karton', 'nur ovp', 'ovp leer', 'leerkarton', 'nur verpackung',
+    'skin', 'folie', 'aufkleber', 'tasche', 'schutzhülle', 'gehäuse', 'shell', 'spiel', 'modul', 'cartridge', 'nur controller', 'ladekabel', 'netzteil', 'konvolut'],
+  accessory: ['defekt', 'bastler', 'ersatzteil', 'nur karton', 'leerkarton', 'konvolut']
+};
+
+function normPhrase(s) { return normWords(s).join(' '); }
+function normWords(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss').replace(/[^a-z0-9äöü]+/g, ' ').trim().split(' ').filter(Boolean);
+}
+
+/** Median aus der Mitte der Preise (ohne die billigsten und teuersten 20 %) */
+function summarize(prices) {
+  prices = [...prices].sort((a, b) => a - b);
+  if (prices.length < 3) return { value: null, count: prices.length, low: prices[0] || null, high: prices.at(-1) || null };
+  const cut = Math.floor(prices.length * 0.2);
+  const core = prices.slice(cut, prices.length - cut);
+  const mid = Math.floor(core.length / 2);
+  const median = core.length % 2 ? core[mid] : (core[mid - 1] + core[mid]) / 2;
+  return { value: Math.round(median * 100) / 100, count: prices.length, low: core[0], high: core.at(-1) };
+}
+
 function createEbay({ configFile, fetchImpl }) {
   const store = jsonStore(configFile);
   let token = null;
@@ -327,50 +355,67 @@ function createEbay({ configFile, fetchImpl }) {
 
   /**
    * Schätzt den Marktwert aus aktuellen Sofortkauf-Angeboten auf ebay.de.
-   * condition: 'new' | 'used'
+   * opts: query, condition ('new' | 'used'), kind ('game' | 'console' | 'accessory'),
+   *       required[], excluded[], ignore[] (Angebots-IDs, die nicht zählen sollen)
    */
-  async function estimate({ query, condition }) {
+  async function estimate(opts) {
+    const { query, condition, kind = '', required = [], excluded = [], ignore = [] } = opts || {};
+    if (!query || !String(query).trim()) throw new ServiceError('input', 'Kein Suchbegriff.');
     const cfg = store.load();
     const t = await getToken(cfg);
     const conditionIds = condition === 'new' ? '1000' : '3000|2750|4000|5000|6000';
-    const params = new URLSearchParams({
-      q: query,
-      limit: '60',
-      filter: `buyingOptions:{FIXED_PRICE},conditionIds:{${conditionIds}},itemLocationCountry:DE,priceCurrency:EUR`
-    });
-    let res;
-    try {
-      res = await fetchImpl('https://api.ebay.com/buy/browse/v1/item_summary/search?' + params.toString(), {
-        headers: { Authorization: 'Bearer ' + t, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_DE', 'Accept-Language': 'de-DE' }
+    const category = EBAY_CATEGORY[kind] || '';
+
+    const search = async (withCategory) => {
+      const params = new URLSearchParams({
+        q: query,
+        limit: '100',
+        filter: `buyingOptions:{FIXED_PRICE},conditionIds:{${conditionIds}},itemLocationCountry:DE,priceCurrency:EUR`
       });
-    } catch (_) {
-      throw new ServiceError('network', 'Keine Verbindung zu eBay.');
+      if (withCategory && category) params.set('category_ids', category);
+      let res;
+      try {
+        res = await fetchImpl('https://api.ebay.com/buy/browse/v1/item_summary/search?' + params.toString(), {
+          headers: { Authorization: 'Bearer ' + t, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_DE', 'Accept-Language': 'de-DE' }
+        });
+      } catch (_) {
+        throw new ServiceError('network', 'Keine Verbindung zu eBay.');
+      }
+      if (!res.ok) {
+        let detail = '';
+        try { const e = await res.json(); detail = ((e.errors || [])[0] || {}).longMessage || ((e.errors || [])[0] || {}).message || ''; } catch (_) { /* egal */ }
+        throw new ServiceError('http', 'eBay-Fehler ' + res.status + (detail ? ' – ' + detail : ''));
+      }
+      const j = await res.json();
+      return j.itemSummaries || [];
+    };
+
+    let raw = await search(true);
+    if (!raw.length && category) raw = await search(false);   // Kategorie zu eng → ohne versuchen
+
+    const qWords = normWords(query).filter((w) => w.length > 2);
+    const req = required.map(normPhrase).filter(Boolean);
+    const exc = [...new Set([...(DEFAULT_EXCLUDE[kind] || DEFAULT_EXCLUDE.game), ...excluded].map(normPhrase))].filter(Boolean);
+    const ign = new Set(ignore);
+    const items = [];
+    let rejected = 0;
+    for (const i of raw) {
+      const price = Number(i.price && i.price.value);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      const title = ' ' + normWords(i.title).join(' ') + ' ';
+      const hits = qWords.filter((w) => title.includes(' ' + w + ' ') || title.includes(w)).length;
+      const ok = hits >= Math.ceil(qWords.length * 0.6)
+        && req.every((w) => title.includes(' ' + w + ' ') || title.includes(w))
+        && !exc.some((w) => title.includes(' ' + w + ' '));
+      if (!ok) { rejected++; continue; }
+      items.push({
+        id: i.itemId, title: i.title, price, url: i.itemWebUrl || '',
+        image: (i.image && i.image.imageUrl) || (i.thumbnailImages && i.thumbnailImages[0] && i.thumbnailImages[0].imageUrl) || '',
+        ignored: ign.has(i.itemId)
+      });
     }
-    if (!res.ok) {
-      let detail = '';
-      try { const e = await res.json(); detail = ((e.errors || [])[0] || {}).longMessage || ((e.errors || [])[0] || {}).message || ''; } catch (_) { /* egal */ }
-      throw new ServiceError('http', 'eBay-Fehler ' + res.status + (detail ? ' – ' + detail : ''));
-    }
-    const j = await res.json();
-    const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-    const prices = (j.itemSummaries || [])
-      // Angebote, die nicht zum Titel passen, aussortieren
-      .filter((i) => {
-        const title = String(i.title || '').toLowerCase();
-        return words.filter((w) => title.includes(w)).length >= Math.ceil(words.length * 0.6)
-          && !/(nur hülle|ohne spiel|leerhülle|nur cover|defekt|bastler)/.test(title);
-      })
-      .map((i) => Number(i.price && i.price.value))
-      .filter((p) => Number.isFinite(p) && p > 0)
-      .sort((a, b) => a - b);
-    if (prices.length < 3) {
-      return { value: null, count: prices.length, low: prices[0] || null, high: prices.at(-1) || null };
-    }
-    const cut = Math.floor(prices.length * 0.2);
-    const core = prices.slice(cut, prices.length - cut);
-    const mid = Math.floor(core.length / 2);
-    const median = core.length % 2 ? core[mid] : (core[mid - 1] + core[mid]) / 2;
-    return { value: Math.round(median * 100) / 100, count: prices.length, low: core[0], high: core.at(-1) };
+    items.sort((a, b) => a.price - b.price);
+    return { ...summarize(items.filter((x) => !x.ignored).map((x) => x.price)), items, rejected };
   }
 
   function saveConfig({ appId, certId }) {
@@ -449,4 +494,4 @@ async function commonsSearch(fetchImpl, query) {
   return out;
 }
 
-module.exports = { commonsSearch, createPsn, createXbox, createEbay, wikipediaImage, durationHours, xboxPlatform, ServiceError };
+module.exports = { summarize, normWords, commonsSearch, createPsn, createXbox, createEbay, wikipediaImage, durationHours, xboxPlatform, ServiceError };

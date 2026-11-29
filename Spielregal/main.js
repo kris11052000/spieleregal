@@ -19,11 +19,21 @@ protocol.registerSchemesAsPrivileged([
 const paths = {
   get data() { return app.getPath('userData'); },
   get db() { return path.join(this.data, 'spielregal.json'); },
-  get covers() { return path.join(this.data, 'covers'); }
+  get covers() { return path.join(this.data, 'covers'); },
+  get files() { return path.join(this.data, 'files'); }
 };
 
 function ensureDirs() {
   fs.mkdirSync(paths.covers, { recursive: true });
+  fs.mkdirSync(paths.files, { recursive: true });
+}
+
+/** Anhang (Foto im Cover-Ordner, PDF im Dateien-Ordner) */
+function safeAttachmentPath(name) {
+  if (typeof name !== 'string') return null;
+  if (/^[a-f0-9-]+\.jpg$/i.test(name)) return path.join(paths.covers, name);
+  if (/^[a-f0-9-]+\.pdf$/i.test(name)) return path.join(paths.files, name);
+  return null;
 }
 
 // ---------- Datenbank (JSON) ----------
@@ -63,7 +73,7 @@ function saveCoverFromImage(image, opts = {}) {
     try { image = productShot(nativeImage, image); } catch (_) { /* Original verwenden */ }
   }
   const { width, height } = image.getSize();
-  const max = 900;
+  const max = (opts && opts.max) || 900;
   if (width > max || height > max) {
     image = width >= height
       ? image.resize({ width: max, quality: 'best' })
@@ -210,6 +220,41 @@ function registerIpc() {
     return saveCoverFromImage(nativeImage.createFromPath(res.filePaths[0]), opts);
   });
 
+  // ---------- Fotos & Belege ----------
+  ipcMain.handle('attach:add', async (_e, kind) => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: kind === 'receipt' ? 'Beleg auswählen' : 'Fotos auswählen',
+      properties: ['openFile', 'multiSelections'],
+      filters: kind === 'receipt'
+        ? [{ name: 'Belege', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic'] }]
+        : [{ name: 'Bilder', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic'] }]
+    });
+    if (res.canceled) return [];
+    const out = [];
+    for (const file of res.filePaths.slice(0, 30)) {
+      const base = path.basename(file);
+      if (/\.pdf$/i.test(file)) {
+        const name = crypto.randomUUID() + '.pdf';
+        fs.copyFileSync(file, path.join(paths.files, name));
+        out.push({ file: name, type: 'pdf', name: base });
+      } else {
+        const name = saveCoverFromImage(nativeImage.createFromPath(file), { max: 1800 });
+        if (name) out.push({ file: name, type: 'image', name: base });
+      }
+    }
+    return out;
+  });
+  ipcMain.handle('attach:open', (_e, name) => {
+    const p = safeAttachmentPath(name);
+    if (p && fs.existsSync(p)) shell.openPath(p);
+    return true;
+  });
+  ipcMain.handle('attach:delete', (_e, name) => {
+    const p = safeAttachmentPath(name);
+    if (p && fs.existsSync(p)) fs.unlinkSync(p);
+    return true;
+  });
+
   ipcMain.handle('cover:delete', (_e, name) => {
     const p = safeCoverPath(name);
     if (p && fs.existsSync(p)) fs.unlinkSync(p);
@@ -255,10 +300,14 @@ function registerIpc() {
     if (res.canceled || !res.filePath) return null;
     // Cover als Base64 einbetten, damit die Datei vollständig ist
     const covers = {};
-    for (const list of [data.games, data.consoles, data.wishlist]) {
+    const addFile = (name) => {
+      const p = safeAttachmentPath(name);
+      if (p && fs.existsSync(p) && !covers[name]) covers[name] = fs.readFileSync(p).toString('base64');
+    };
+    for (const list of [data.games, data.consoles, data.wishlist, data.accessories]) {
       for (const item of list || []) {
-        const p = safeCoverPath(item.cover);
-        if (p && fs.existsSync(p) && !covers[item.cover]) covers[item.cover] = fs.readFileSync(p).toString('base64');
+        addFile(item.cover);
+        for (const a of item.attachments || []) addFile(a.file);
       }
     }
     fs.writeFileSync(res.filePath, JSON.stringify({ ...data, covers, exportedAt: new Date().toISOString() }, null, 1), 'utf8');
@@ -275,7 +324,7 @@ function registerIpc() {
     const parsed = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
     const covers = parsed.covers || {};
     for (const [name, b64] of Object.entries(covers)) {
-      const p = safeCoverPath(name);
+      const p = safeAttachmentPath(name);
       if (p && !fs.existsSync(p)) fs.writeFileSync(p, Buffer.from(b64, 'base64'));
     }
     delete parsed.covers;
