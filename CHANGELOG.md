@@ -23,7 +23,9 @@ All notable changes to Spielregal. Versions follow [Semantic Versioning](https:/
 - Release 0.7.0 was built without `renderer/js/inventory.js`; this release contains all 0.7.0 features
 - macOS build failing with `hdiutil detach` "resource busy" while creating disk images
 
-## 0.7.0 – 2026-11-29 (faulty build, use 0.7.1)
+## 0.7.0 – 2026-11-29
+> **Faulty build:** `renderer/js/inventory.js` is missing, so the new features don't appear. Please use 0.7.1.
+
 ### Added
 - Storage location and slot per item, filter, grouping and search
 - Detailed completeness (disc, case, manual, inlays, extras; console box, power supply, cables, controller)
@@ -38,17 +40,64 @@ All notable changes to Spielregal. Versions follow [Semantic Versioning](https:/
 
 ## 0.6.0 – 2026-11-10
 ### Added
-- Consoles grouped by manufacturer and sortable
-- Checklist sections with section checkboxes and collapsing
+- Consoles grouped by manufacturer (Nintendo, PlayStation, Xbox, Sega, other)
+- Console sorting by name, release year, date added, value or maintenance due
+- Checklist sections: checking a section checks all its items, sections can be collapsed
+
+### Changed
+- Symbols removed from the sort and group dropdowns
 
 ### Fixed
 - Checklist no longer jumps to the top when checking items
 
 ## 0.5.x – 2026-11-09
-- Console photo search (Wikimedia Commons) and uniform centered product photos
-- Detailed eBay error messages
+### Added
+- Console photo search (Wikimedia Commons) with uniform, centered product photos
 
-## 0.4.x – 2026-11-08
-- Modular detail panels, automatic trophy linking, auto-add games from PSN/Xbox
-- Checklist import from websites, exact release dates
-- Notion import support (skip duplicates, assign inventory numbers)
+### Changed
+- Detailed error messages for the eBay connection
+
+## 0.4.0 – 2026-11-08
+### Added
+- Draggable, collapsible detail panels for games, consoles and accessories
+- Automatic trophy and playtime matching on startup and when adding games
+- Optionally add games from PSN/Xbox to the library automatically
+- Checklist import from guide/wiki pages or pasted text
+- Exact release date (year on cards, full date in details)
+- Notion import (skips duplicates, assigns inventory numbers)
+
+### Changed
+- Card badges moved below the title so they no longer cover the artwork
+- Trophy panel shows trophies only; playtime and last played moved to details
+
+## 0.3.0 – 2026-11-08
+### Added
+- Accessories & extras section (controllers, amiibo, figures, steelbooks, merch) with own inventory numbers and labels
+- Physical and digital games incl. store and library filter
+- Per-game checklists with templates; trophies/achievements as checklist
+- PlayStation (PSN) and Xbox sync: trophies, progress and playtime
+- Collection value with eBay.de estimate and total in the overview
+- Price comparison links and 100 % guide links
+- Console photos, release year and summary via IGDB
+- Tabbed settings
+
+### Changed
+- Wishlist marks titles that are already released and fills in missing dates
+
+## 0.2.0 – 2026-11-08
+### Added
+- Game search via IGDB when adding: cover, publisher, developer, genre, series and age rating
+- Release calendar with "Add to wishlist"
+- Online data settings (free Twitch developer account)
+
+## 0.1.0 – 2026-11-08
+### Added
+- Library for games incl. limited/collector's editions, steelbooks and bundles
+- Play status, progress and playtime
+- Grid and list view, sorting, grouping, platform filter and search
+- Consoles with maintenance log and reminders
+- Automatic inventory numbers and printable QR labels (single or A4 sheet)
+- Wishlist with priority, release date, target price and shop link
+- Overview with key figures, maintenance status and upcoming dates
+- Backup export and import as JSON incl. covers
+- Installers for macOS (Intel and Apple Silicon) and Windows
