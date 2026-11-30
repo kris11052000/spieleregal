@@ -90,7 +90,8 @@ const Blocks = {
           ${diff != null ? `<div><small>Differenz</small><b class="${diff >= 0 ? 'ok' : 'bad'}">${diff >= 0 ? '+' : ''}${fmt.euro(diff)}</b></div>` : ''}
         </div>
         ${x.valueNote ? `<div class="value-note">${h(x.valueNote)}${x.valueDate ? ' · ' + fmt.date(x.valueDate) : ''}</div>` : ''}
-        <button class="btn small" data-action="value-estimate" style="margin:10px 0 12px">${icon('search')}Wert über eBay schätzen</button>`
+        <button class="btn small" data-action="value-estimate" style="margin:10px 0 8px">${icon('search')}Wert über eBay schätzen</button>
+        ${priceSearchBox(x, kind)}`
         : '<p class="muted" style="margin:0 0 10px;font-size:12px">Digitale Spiele zählen nicht zum Sammlungswert.</p>'}
         <div class="sub-label">Preisvergleich</div>
         ${linkChips(priceLinks(itemQuery(x, kind)))}`
@@ -113,6 +114,19 @@ const Blocks = {
     };
   }
 };
+
+/** Einstellbare eBay-Suche (eingeklappt) */
+function priceSearchBox(x, kind) {
+  const o = Extras.priceOpts(x, kind);
+  const custom = x.priceQuery || x.priceRequired != null || x.priceExclude;
+  return `<details class="price-search" ${custom || App.state.priceOpen ? 'open' : ''}>
+    <summary>Preissuche anpassen${custom ? ' <span class="muted">· angepasst</span>' : ''}</summary>
+    <label class="ps-f"><small>Suchbegriff</small><input class="input" data-price-field="priceQuery" value="${h(x.priceQuery || '')}" placeholder="${h(itemQuery(x, kind))}"></label>
+    <label class="ps-f"><small>Muss im Angebot stehen (Komma-getrennt)</small><input class="input" data-price-field="priceRequired" value="${h(x.priceRequired != null ? x.priceRequired : o.required.join(', '))}" placeholder="z. B. pokemon, xl"></label>
+    <label class="ps-f"><small>Darf nicht vorkommen (zusätzlich zu Standardwörtern wie „defekt“, „nur Hülle“)</small><input class="input" data-price-field="priceExclude" value="${h(x.priceExclude || '')}" placeholder="z. B. new, 2ds"></label>
+    ${(x.priceIgnore || []).length ? `<div class="muted small">${x.priceIgnore.length} Angebot${x.priceIgnore.length === 1 ? '' : 'e'} von dir aussortiert</div>` : ''}
+  </details>`;
+}
 
 // ---------- Spiel ----------
 

@@ -29,6 +29,7 @@ const App = {
     this.bind();
     this.render();
     window.api.onMenu((cmd) => this.command(cmd));
+    document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('.price-search')) this.state.priceOpen = e.target.open; }, true);
     setTimeout(() => Accounts.autoSync().catch(() => {}), 1500);
   },
 

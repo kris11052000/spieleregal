@@ -417,6 +417,12 @@ function registerIpc() {
 app.setName('Spielregal');
 
 app.whenReady().then(() => {
+  app.setAboutPanelOptions({
+    applicationName: 'Spielregal',
+    applicationVersion: app.getVersion(),
+    copyright: `© ${new Date().getFullYear()} Kristian Steinbeck`,
+    authors: ['Kristian Steinbeck']
+  });
   ensureDirs();
   protocol.handle('cover', (request) => {
     const name = decodeURIComponent(new URL(request.url).pathname.replace(/^\//, ''));

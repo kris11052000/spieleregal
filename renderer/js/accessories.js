@@ -63,6 +63,7 @@ function openAccessoryEditor(existing, defaults = {}) {
       ${field('Aktueller Wert (€)', input('value', fmt.inputNumber(a.value), { placeholder: 'optional', attrs: 'inputmode="decimal"' }))}
       ${field('Kaufdatum', input('purchaseDate', a.purchaseDate, { type: 'date' }))}
     </div></fieldset>
+    ${Inventory.fieldset(a, 'accessory')}
     <fieldset class="fs" style="margin-bottom:0"><legend>Notizen</legend>
       <div class="field"><textarea name="notes" rows="3">${h(a.notes)}</textarea></div>
     </fieldset>
@@ -99,6 +100,7 @@ function openAccessoryEditor(existing, defaults = {}) {
           inventory: f.inventory.trim() || Store.nextInventory('accessory'),
           price: parseNumber(f.price), purchaseDate: f.purchaseDate, notes: f.notes, cover: cover.cover
         });
+        Inventory.apply(a, f, 'accessory');
         if (value !== a.value) { a.value = value; a.valueDate = value != null ? isoDate(today()) : ''; a.valueNote = value != null ? 'Manuell eingetragen' : ''; }
         saved = true;
         Store.upsert('accessories', a);

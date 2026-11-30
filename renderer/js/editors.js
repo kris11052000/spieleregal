@@ -276,6 +276,7 @@ function openGameEditor(existing, defaults = {}, opts = {}) {
       <div class="field" data-when="physical"><span>Aktueller Wert (€)</span>${input('value', fmt.inputNumber(g.value), { placeholder: 'optional', attrs: 'inputmode="decimal"' })}</div>
       ${field('Kaufdatum', input('purchaseDate', g.purchaseDate, { type: 'date' }))}
     </div></fieldset>
+    ${Inventory.fieldset(g, 'game')}
     <fieldset class="fs" style="margin-bottom:0"><legend>Notizen</legend>
       <div class="field"><textarea name="notes" rows="3">${h(g.notes)}</textarea></div>
     </fieldset>
@@ -368,6 +369,7 @@ function openGameEditor(existing, defaults = {}, opts = {}) {
           barcode: f.barcode.trim(), price: parseNumber(f.price), purchaseDate: f.purchaseDate,
           notes: f.notes, cover: cover.cover
         });
+        Inventory.apply(g, f, 'game');
         const newValue = f.format === 'digital' ? null : parseNumber(f.value);
         if (newValue !== g.value) {
           g.value = newValue;
@@ -413,6 +415,7 @@ function openConsoleEditor(existing) {
       ${field('Aktueller Wert (€)', input('value', fmt.inputNumber(c.value), { placeholder: 'optional', attrs: 'inputmode="decimal"' }))}
       ${field('Kaufdatum', input('purchaseDate', c.purchaseDate, { type: 'date' }))}
     </div></fieldset>
+    ${Inventory.fieldset(c, 'console')}
     <fieldset class="fs"><legend>Wartung</legend><div class="fields">
       ${field('Erinnerung', select('interval', { 0: 'Keine Erinnerung', 1: 'Jeden Monat', 2: 'Alle 2 Monate', 3: 'Alle 3 Monate', 4: 'Alle 4 Monate', 6: 'Alle 6 Monate', 9: 'Alle 9 Monate', 12: 'Jährlich', 24: 'Alle 2 Jahre' }, c.interval))}
       <div class="field"><span>&nbsp;</span><span class="muted" style="font-size:12px">Gemessen ab der letzten Wartung bzw. dem Kaufdatum.</span></div>
@@ -487,6 +490,7 @@ function openConsoleEditor(existing) {
           price: parseNumber(f.price), purchaseDate: f.purchaseDate, interval: Number(f.interval) || 0,
           notes: f.notes, cover: cover.cover
         });
+        Inventory.apply(c, f, 'console');
         const cv = parseNumber(f.value);
         if (cv !== c.value) { c.value = cv; c.valueDate = cv != null ? isoDate(today()) : ''; c.valueNote = cv != null ? 'Manuell eingetragen' : ''; }
         saved = true;
@@ -645,7 +649,7 @@ function openWishEditor(existing) {
 
 // ---------- Einstellungen ----------
 
-const SETTINGS_TABS = { general: 'Allgemein', igdb: 'Online-Daten', accounts: 'Konten', prices: 'Preise', data: 'Daten' };
+const SETTINGS_TABS = { general: 'Allgemein', igdb: 'Online-Daten', accounts: 'Konten', prices: 'Preise', data: 'Daten', info: 'Info' };
 
 async function openSettings(tab = 'general') {
   const s = Store.settings;
@@ -765,7 +769,21 @@ async function openSettings(tab = 'general') {
         <button class="btn ghost" data-act="folder">${icon('folder')}Datenordner</button>
       </div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">Die Sicherung ist eine JSON-Datei inklusive Cover. Beim Import werden nur fehlende Einträge ergänzt. Zugangsdaten (IGDB, Konten, eBay) sind nicht enthalten.<br>
-      Speicherort: <span style="user-select:text">${h(info.dataPath)}</span><br>Version ${h(info.version || '')}</p>`
+      Speicherort: <span style="user-select:text">${h(info.dataPath)}</span></p>`,
+
+    info: `
+      <div class="about">
+        <div class="about-head">
+          <div class="about-logo">${icon('library')}</div>
+          <div><b>Spielregal</b><span>Version ${h(info.version || '')}</span></div>
+        </div>
+        <dl class="facts">
+          <dt>Herausgeber</dt><dd>Kristian Steinbeck</dd>
+          <dt>System</dt><dd>${h({ darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[info.platform] || info.platform || '')}</dd>
+        </dl>
+        <p class="about-copy">© ${new Date().getFullYear()} Kristian Steinbeck. Alle Rechte vorbehalten.</p>
+        <p class="muted small" style="margin:12px 0 0">Spieldaten von IGDB.com · Preise von eBay · Konsolenfotos teils von Wikimedia Commons (jeweilige Urheber und Lizenzen). Alle Marken gehören ihren jeweiligen Inhabern.</p>
+      </div>`
   };
 
   openModal({

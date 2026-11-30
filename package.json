@@ -1,18 +1,23 @@
 {
   "name": "spielregal",
   "productName": "Spielregal",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Verwaltung für Videospiele, Konsolen, Wartung und Wunschliste",
   "main": "main.js",
-  "author": "Kris",
+  "author": "Kristian Steinbeck",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "start": "electron .",
+    "predist:mac": "node scripts/verify.js",
     "dist:mac": "electron-builder --mac --x64 --arm64 --publish never",
+    "predist:mac-intel": "node scripts/verify.js",
     "dist:mac-intel": "electron-builder --mac --x64 --publish never",
+    "predist:mac-arm": "node scripts/verify.js",
     "dist:mac-arm": "electron-builder --mac --arm64 --publish never",
-    "dist:win": "electron-builder --win --x64 --publish never"
+    "predist:win": "node scripts/verify.js",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "verify": "node scripts/verify.js"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -21,7 +26,7 @@
   "build": {
     "appId": "de.kris.spielregal",
     "productName": "Spielregal",
-    "copyright": "Kris",
+    "copyright": "Copyright © 2026 Kristian Steinbeck",
     "directories": {
       "output": "dist",
       "buildResources": "build"

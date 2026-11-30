@@ -406,7 +406,7 @@ const SORTS = {
 const GROUPS = {
   off: 'Keine Gruppierung', platform: 'Plattform', manufacturer: 'Hersteller', publisher: 'Publisher',
   developer: 'Entwickler', genre: 'Genre', series: 'Spielereihe', status: 'Status', format: 'Physisch / Digital',
-  condition: 'Zustand', year: 'Erscheinungsjahr'
+  condition: 'Zustand', year: 'Erscheinungsjahr', location: 'Lagerort', region: 'Region'
 };
 
 function sortValue(g, key) {
@@ -442,6 +442,8 @@ function groupValue(g, key) {
     case 'condition': v = g.format === 'digital' ? 'Digital' : CONDITION[g.condition]?.label; break;
     case 'format': v = g.format === 'digital' ? 'Digital' + (g.store ? ' · ' + g.store : '') : 'Physisch'; break;
     case 'year': v = g.year ? String(g.year) : ''; break;
+    case 'location': v = g.format === 'digital' ? 'Digital' : g.location; break;
+    case 'region': v = g.region ? REGION[g.region] : ''; break;
     default: v = g[key];
   }
   v = String(v || '').trim();

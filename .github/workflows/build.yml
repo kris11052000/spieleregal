@@ -1,0 +1,153 @@
+# Builds the macOS (.dmg) and Windows (.exe) installers on every push to main.
+# A GitHub release is only created when ALL builds succeed and the version in
+# package.json is new. Every run also keeps the installers as downloadable artifacts.
+name: Build Installer
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+  ELECTRON_BUILDER_BINARIES_MIRROR: https://npmmirror.com/mirrors/electron-builder-binaries/
+  CSC_IDENTITY_AUTO_DISCOVERY: false
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Intel and Apple Silicon are built in separate jobs so the two disk
+          # images never compete for the same mounted volume.
+          - os: macos-14
+            label: macOS Intel
+            script: dist:mac-intel
+            files: dist/*.dmg
+            artifact: installer-mac-x64
+          - os: macos-14
+            label: macOS Apple Silicon
+            script: dist:mac-arm
+            files: dist/*.dmg
+            artifact: installer-mac-arm64
+          - os: windows-latest
+            label: Windows
+            script: dist:win
+            files: dist/*.exe
+            artifact: installer-windows
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Verify files
+        run: node scripts/verify.js
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            npm install --no-audit --no-fund && exit 0
+            echo "npm install failed (attempt $i), retrying in 20 s …"; sleep 20
+          done
+          exit 1
+
+      # Spotlight and XProtect scan freshly mounted disk images and keep them
+      # busy, which makes "hdiutil detach" fail while the .dmg is created.
+      - name: Prepare macOS for disk image creation
+        if: runner.os == 'macOS'
+        run: |
+          sudo mdutil -a -i off || true
+          for i in 1 2 3 4 5; do
+            sudo pkill -9 XProtect >/dev/null 2>&1 || true
+            pgrep XProtect >/dev/null || break
+            sleep 3
+          done
+
+      - name: Build installer
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            npm run ${{ matrix.script }} && exit 0
+            echo "Build failed (attempt $i), cleaning up and retrying …"
+            rm -rf dist
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              hdiutil info | awk '/\/dev\/disk/ {print $1}' | sort -u | xargs -I{} hdiutil detach {} -force >/dev/null 2>&1 || true
+              sudo pkill -9 XProtect >/dev/null 2>&1 || true
+            fi
+            sleep 15
+          done
+          exit 1
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read version
+        id: version
+        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether release exists
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.version.outputs.v }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Release v${{ steps.version.outputs.v }} already exists – nothing to publish."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download installers
+        if: steps.exists.outputs.skip == 'false'
+        uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.version.outputs.v }}"
+          awk -v v="$V" '
+            $0 ~ "^## " v "( |$)" {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "---"
+            echo "**Mac (Intel):** \`Spielregal-$V-Mac-x64.dmg\` · **Mac (Apple Silicon):** \`Spielregal-$V-Mac-arm64.dmg\` · **Windows:** \`Spielregal-Setup-$V.exe\`"
+          } >> notes.md
+          ls -l artifacts
+          gh release create "v$V" artifacts/* --title "Spielregal $V" --notes-file notes.md --latest

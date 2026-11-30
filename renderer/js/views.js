@@ -22,6 +22,9 @@ function gameBadges(g) {
   if (g.usk) out.push(`<span class="usk sm usk-${h(g.usk)}" title="USK ${h(g.usk)}">${h(g.usk)}</span>`);
   if (g.format === 'digital') out.push(`<span class="badge" style="--c:#3b82f6" title="${h(g.store || 'Digital')}">${icon('download')}Digital</span>`);
   if (g.edition && g.edition !== 'standard') out.push(`<span class="badge" style="--c:var(--accent)">${h(EDITION[g.edition].label)}</span>`);
+  if (g.loan) out.push(`<span class="badge" style="--c:${Inventory.loanOverdue(g) ? 'var(--red)' : 'var(--orange)'}" title="Verliehen an ${h(g.loan.to)}">${icon('flag')}Verliehen</span>`);
+  if (g.region && g.region !== 'pal') out.push(`<span class="badge" style="--c:var(--muted)" title="${h(REGION[g.region])}">${h(g.region.toUpperCase())}</span>`);
+  if (g.variant) out.push(`<span class="badge" style="--c:var(--muted)">${h(VARIANT[g.variant])}</span>`);
   if (g.trophies && g.trophies.earned && g.trophies.earned.platinum) out.push(`<span class="badge" style="--c:#3a8fd0" title="Platin erreicht">${icon('star')}Platin</span>`);
   return out.join('');
 }
@@ -77,8 +80,13 @@ const Views = {
       case 'library':
         return `${title}${search('Titel, Reihe, Inventar-Nr. …')}
           <select class="select" data-pref="statusFilter" title="Status">
-            <option value="">Alle Status</option>
+            <option value="">Alle Einträge</option>
             ${Object.entries(STATUS).map(([k, s]) => `<option value="${k}" ${state.statusFilter === k ? 'selected' : ''}>${s.label}</option>`).join('')}
+            <option value="loaned" ${state.statusFilter === 'loaned' ? 'selected' : ''}>Verliehen</option>
+            <option value="incomplete" ${state.statusFilter === 'incomplete' ? 'selected' : ''}>Unvollständig</option>
+            ${(() => { const locs = Inventory.distinct('location'); return locs.length ? `<optgroup label="Lagerort">
+              ${locs.map((l) => `<option value="loc:${h(l)}" ${state.statusFilter === 'loc:' + l ? 'selected' : ''}>${h(l)}</option>`).join('')}
+              <option value="loc:" ${state.statusFilter === 'loc:' ? 'selected' : ''}>Ohne Lagerort</option></optgroup>` : ''; })()}
           </select>
           <select class="select" data-pref="formatFilter" title="Physisch / Digital">
             <option value="">Physisch + Digital</option>
@@ -136,6 +144,9 @@ const Views = {
           <div class="seg text"><button class="${state.labelLayout === 'sheet' ? 'on' : ''}" data-label-layout="sheet">A4-Bogen 3 × 8</button><button class="${state.labelLayout === 'single' ? 'on' : ''}" data-label-layout="single">Einzeln 60 × 30 mm</button></div>
           <button class="btn" data-action="labels-pdf" ${state.labelSel.size ? '' : 'disabled'}>${icon('download')}PDF</button>
           <button class="btn primary" data-action="labels-print" ${state.labelSel.size ? '' : 'disabled'}>${icon('printer')}Drucken</button>`;
+      case 'overview':
+        return `${title}<span style="flex:1"></span>
+          <button class="btn ${state.dashEdit ? 'primary' : ''}" data-dash="edit">${icon(state.dashEdit ? 'check' : 'grid')}${state.dashEdit ? 'Fertig' : 'Anpassen'}</button>`;
       default:
         return title;
     }
@@ -147,7 +158,10 @@ const Views = {
     const q = state.search.trim().toLowerCase();
     let list = Store.games;
     if (state.platform) list = list.filter((g) => g.platform === state.platform);
-    if (state.statusFilter) list = list.filter((g) => g.status === state.statusFilter);
+    if (state.statusFilter === 'loaned') list = list.filter((g) => g.loan);
+    else if (state.statusFilter === 'incomplete') list = list.filter((g) => g.format !== 'digital' && Inventory.isIncomplete(g, 'game'));
+    else if (String(state.statusFilter).startsWith('loc:')) { const l = state.statusFilter.slice(4); list = list.filter((g) => (l ? g.location === l : !g.location && g.format !== 'digital')); }
+    else if (state.statusFilter) list = list.filter((g) => g.status === state.statusFilter);
     if (state.formatFilter) list = list.filter((g) => (g.format || 'physical') === state.formatFilter);
     if (q) list = list.filter((g) => Game.matches(g, q));
     return sortGames(list, state.sort);
@@ -227,7 +241,7 @@ const Views = {
     return `<div class="card ${state.selected.console === c.id ? 'sel' : ''}" data-item="console" data-id="${c.id}">
       <div class="cover landscape">${coverInner(c.cover, c.name, manufacturerFor(c.platform || c.name))}</div>
       <div class="meta">
-        <div style="display:flex;gap:8px;align-items:center"><div class="t" style="flex:1">${h(c.name)}</div>${conditionPill(c.condition)}</div>
+        <div style="display:flex;gap:8px;align-items:center"><div class="t" style="flex:1">${h(c.name)}</div>${c.loan ? `<span class="badge" style="--c:var(--orange)" title="Verliehen an ${h(c.loan.to)}">${icon('flag')}Verliehen</span>` : ''}${conditionPill(c.condition)}</div>
         <div class="s">${h(Consoles.subtitle(c))}</div>
         <div class="maint-line ${due ? 'warn' : ''}">${icon(due ? 'alert' : 'wrench')}<span>${h(Consoles.statusText(c))}</span></div>
       </div></div>`;
@@ -423,6 +437,7 @@ const Views = {
             <div style="display:flex;justify-content:space-between;gap:10px" data-item="wish" data-id="${w.id}" data-goto="wishlist"><span class="t" style="font-weight:560">${h(w.title)}</span><span class="muted">${fmt.relative(w.releaseDate)}</span></div>`).join('')}</div>`
             : '<div class="muted">Trage bei Wünschen ein Erscheinungsdatum ein, um sie hier zu sehen.</div>'}
         </div>
+        ${Inventory.overviewPanel()}
         <div class="panel"><h3>${icon('chart')}Nach Plattform</h3>
           ${bars.length ? `<div class="bars">${bars.map(([p, n]) => `<div class="b"><span>${h(p)}</span><div class="track"><i style="width:${Math.max(4, (n / max) * 100)}%"></i></div><span>${n}</span></div>`).join('')}</div>` : '<div class="muted">Noch keine Spiele.</div>'}
         </div>
