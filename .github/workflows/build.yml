@@ -34,12 +34,12 @@ jobs:
         include:
           # Intel and Apple Silicon are built in separate jobs so the two disk
           # images never compete for the same mounted volume.
-          - os: macos-14
+          - os: macos-latest
             label: macOS Intel
             script: dist:mac-intel
             files: dist/*.dmg
             artifact: installer-mac-x64
-          - os: macos-14
+          - os: macos-latest
             label: macOS Apple Silicon
             script: dist:mac-arm
             files: dist/*.dmg
