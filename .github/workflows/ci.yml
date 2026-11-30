@@ -1,0 +1,50 @@
+# Quick checks: files present, syntax, unit and UI tests.
+# Runs on pull requests and branches other than main; on main it runs as the
+# first stage of "Build Installer", so no installer is built when a test fails.
+name: CI
+
+on:
+  workflow_call:
+  push:
+    branches-ignore: [main]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Checks & tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Verify files
+        run: node scripts/verify.js
+
+      - name: Syntax check
+        run: |
+          for f in *.js scripts/*.js renderer/js/*.js test/*.js; do
+            node --check "$f" || exit 1
+          done
+          echo "All JavaScript files parse."
+
+      - name: Unit tests
+        run: node test/unit.test.js
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+
+      - name: UI tests
+        run: node test/ui.test.js

@@ -1,0 +1,62 @@
+# Weekly check for outdated dependencies. Reports only – nothing is committed.
+# The result appears in the run summary and in an issue labelled "dependencies".
+name: Dependency Check
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Outdated dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm install --no-audit --no-fund --ignore-scripts
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - name: Check
+        id: check
+        run: |
+          npm outdated --json > outdated.json || true
+          node -e '
+            const o = JSON.parse(require("fs").readFileSync("outdated.json", "utf8") || "{}");
+            const rows = Object.entries(o).map(([n, v]) => `| ${n} | ${v.current || "–"} | ${v.wanted} | ${v.latest} |`);
+            const audit = require("child_process").spawnSync("npm", ["audit", "--omit=dev", "--json"], { encoding: "utf8" });
+            let vulns = 0; try { vulns = JSON.parse(audit.stdout).metadata.vulnerabilities.total || 0; } catch (_) {}
+            const md = rows.length
+              ? ["| Package | Current | Wanted | Latest |", "|---|---|---|---|", ...rows].join("\n")
+              : "All dependencies are up to date.";
+            const text = `## Dependency report\n\n${md}\n\n**Known vulnerabilities (production):** ${vulns}\n`;
+            require("fs").writeFileSync("report.md", text);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `outdated=${rows.length}\nvulns=${vulns}\n`);
+          '
+
+      - name: Update issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create dependencies --color 0366d6 --description "Dependency updates" 2>/dev/null || true
+          num=$(gh issue list --label dependencies --state open --json number -q '.[0].number')
+          if [ "${{ steps.check.outputs.outdated }}" = "0" ] && [ "${{ steps.check.outputs.vulns }}" = "0" ]; then
+            [ -n "$num" ] && gh issue close "$num" --comment "All dependencies are up to date."
+            exit 0
+          fi
+          if [ -n "$num" ]; then
+            gh issue edit "$num" --body-file report.md
+          else
+            gh issue create --title "Dependency updates available" --label dependencies --body-file report.md
+          fi

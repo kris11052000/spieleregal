@@ -47,6 +47,7 @@ Requirements: [Node.js](https://nodejs.org/) 20 or newer.
 npm install
 npm start            # run the app
 npm run verify       # check that all files the app loads are present
+npm test             # unit and UI tests (UI tests need: npm i --no-save playwright && npx playwright install chromium)
 npm run dist:mac     # build macOS installers (Intel + Apple Silicon)
 npm run dist:win     # build the Windows installer
 ```
@@ -65,7 +66,11 @@ npm run dist:win     # build the Windows installer
 │   └── js/              Views, editors, inspectors, dashboard, inventory …
 ├── build/               App icons
 ├── scripts/verify.js    Pre-build file check
-└── .github/workflows/   CI: builds installers and publishes releases
+├── test/                Unit tests and UI tests (Playwright, mocked main process)
+└── .github/workflows/
+    ├── build.yml        Tests → installers → release (push to main)
+    ├── ci.yml           Tests for branches and pull requests
+    └── dependencies.yml Weekly dependency report (issue, no commits)
 ```
 
 ### Release process
@@ -74,7 +79,7 @@ npm run dist:win     # build the Windows installer
 2. Add a section for the new version at the top of `CHANGELOG.md`.
 3. Commit and push to `main`.
 
-GitHub Actions builds the installers for macOS and Windows. A release is only published when **all** builds succeed and the version is new; the release notes are taken from `CHANGELOG.md`.
+GitHub Actions runs the tests first, then builds the installers for macOS and Windows. A release is only published when **all** builds succeed and the version is new; the release notes are taken from `CHANGELOG.md`.
 
 ## Data & privacy
 

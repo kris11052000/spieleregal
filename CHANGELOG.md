@@ -2,6 +2,11 @@
 
 All notable changes to Spielregal. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+### Added
+- Automated tests (unit + UI) that run before every build
+- Weekly dependency report as a GitHub issue
+
 ## 0.7.1 – 2026-11-30
 ### Added
 - Customizable dashboard: reorder, resize (S/M/L/XL), remove and add cards

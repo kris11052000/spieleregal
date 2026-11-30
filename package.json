@@ -17,7 +17,10 @@
     "dist:mac-arm": "electron-builder --mac --arm64 --publish never",
     "predist:win": "node scripts/verify.js",
     "dist:win": "electron-builder --win --x64 --publish never",
-    "verify": "node scripts/verify.js"
+    "verify": "node scripts/verify.js",
+    "test": "node test/unit.test.js && node test/ui.test.js",
+    "test:unit": "node test/unit.test.js",
+    "test:ui": "node test/ui.test.js"
   },
   "devDependencies": {
     "electron": "^33.2.0",

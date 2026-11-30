@@ -1,0 +1,210 @@
+// UI tests: runs the renderer in Chromium with a mocked main process (test/mock-api.js).
+// Usage: node test/ui.test.js   (set CHROME_PATH to use a system Chrome instead of Playwright's)
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert/strict');
+const { chromium } = require('playwright');
+
+const root = path.join(__dirname, '..');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+function testPage() {
+  return fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8').replace(
+    '<script src="vendor/qrcode.js"></script>',
+    '<script src="../test/mock-api.js"></script>\n  <script src="vendor/qrcode.js"></script>\n  <script src="../test/img-rewrite.js"></script>'
+  );
+}
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    const url = decodeURIComponent(req.url.split('?')[0]);
+    if (url === '/renderer/test.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(testPage()); }
+    const file = path.join(root, url);
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
+}
+
+const results = [];
+async function test(name, fn) {
+  const t0 = Date.now();
+  try { await fn(); results.push([true, name, Date.now() - t0]); console.log(`  ✔ ${name}`); }
+  catch (err) { results.push([false, name]); console.log(`  ✖ ${name}\n      ${String(err.message).split('\n').join('\n      ')}`); }
+}
+
+(async () => {
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}/renderer/test.html`;
+  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {});
+  const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const wait = (ms = 150) => page.waitForTimeout(ms);
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+
+  console.log('Spielregal UI tests');
+
+  await test('app starts and loads sample data', async () => {
+    await page.goto(base);
+    await ev(() => localStorage.clear());
+    await page.reload(); await wait(300);
+    await page.click('[data-action="sample"]'); await wait(200);
+    assert.ok(await ev(() => Store.games.length) >= 5);
+  });
+
+  await test('library shows cards with badges below the title', async () => {
+    await ev(() => App.command('view:library')); await wait();
+    assert.ok(await page.$$eval('#content .card', (e) => e.length) >= 5);
+    assert.ok(await page.$$eval('#content .card .badges', (e) => e.length) >= 5);
+    assert.equal(await page.$$eval('#content .cover .usk', (e) => e.length), 0, 'no badges on the cover');
+  });
+
+  await test('search filters the library', async () => {
+    await page.fill('#search', 'elden'); await wait(300);
+    assert.equal(await page.$$eval('#content .card', (e) => e.length), 1);
+    await page.fill('#search', ''); await wait(300);
+  });
+
+  await test('create a game with exact release date', async () => {
+    await page.click('[data-action="new"]'); await wait(200);
+    await page.fill('[name="title"]', 'Testspiel'); await wait(900);
+    await page.fill('[name="releaseDate"]', '2022-02-25');
+    await page.click('[data-submit]'); await wait(200);
+    const g = await ev(() => Store.games.find((x) => x.title === 'Testspiel'));
+    assert.ok(g, 'game saved');
+    assert.equal(g.releaseDate, '2022-02-25');
+    assert.equal(g.year, 2022);
+    assert.match(g.inventory, /^SP-\d{4}$/);
+  });
+
+  const eldenId = await ev(() => Store.games.find((g) => g.title === 'Elden Ring').id);
+
+  await test('detail view shows modular panels incl. inventory and files', async () => {
+    await ev((id) => App.select('game', id), eldenId); await wait();
+    const panels = await page.$$eval('#inspector .mpanel', (e) => e.map((x) => x.dataset.panel));
+    for (const p of ['details', 'inventory', 'status', 'checklist', 'value', 'files', 'label']) assert.ok(panels.includes(p), `panel ${p}`);
+    assert.equal(panels[0], 'details');
+  });
+
+  await test('inventory fields: location, region, variant, completeness', async () => {
+    await page.click('#inspector [data-action="edit"]'); await wait(200);
+    await page.fill('[name="location"]', 'Regal Wohnzimmer');
+    await page.fill('[name="locationSlot"]', 'Fach 3');
+    await page.selectOption('[name="region"]', 'ntsc-u');
+    await page.selectOption('[name="variant"]', 'first');
+    await page.uncheck('[name="parts"][value="manual"]');
+    await page.click('[data-submit]'); await wait(200);
+    const g = await ev((id) => Store.find('games', id), eldenId);
+    assert.equal(g.location, 'Regal Wohnzimmer');
+    assert.equal(g.region, 'ntsc-u');
+    assert.equal(g.variant, 'first');
+    assert.equal(g.parts.manual, false);
+    await page.selectOption('[data-pref="statusFilter"]', 'incomplete'); await wait();
+    assert.equal(await page.$$eval('#content .card', (e) => e.length), 1);
+    await page.selectOption('[data-pref="statusFilter"]', 'loc:Regal Wohnzimmer'); await wait();
+    assert.equal(await page.$$eval('#content .card', (e) => e.length), 1);
+    await page.selectOption('[data-pref="statusFilter"]', ''); await wait();
+  });
+
+  await test('lending and returning', async () => {
+    await page.click('#inspector [data-action="loan-start"]'); await wait(200);
+    await page.fill('.modal [name="to"]', 'Max');
+    await page.fill('.modal [name="due"]', '2020-01-01');
+    await page.click('.modal [data-submit]'); await wait(200);
+    assert.equal(await ev((id) => Store.find('games', id).loan.to, eldenId), 'Max');
+    assert.match(await page.$eval('#inspector .loan', (e) => e.className), /over/, 'overdue');
+    await page.click('#inspector [data-action="loan-return"]'); await wait(200);
+    const g = await ev((id) => Store.find('games', id), eldenId);
+    assert.equal(g.loan, null);
+    assert.equal(g.loanHistory.length, 1);
+  });
+
+  await test('photos and receipts', async () => {
+    await page.click('#inspector [data-action="att-add"][data-att-kind="photo"]'); await wait(200);
+    await page.click('#inspector [data-action="att-add"][data-att-kind="receipt"]'); await wait(200);
+    assert.equal(await ev((id) => Store.find('games', id).attachments.length, eldenId), 3);
+  });
+
+  await test('checklist sections: section checkbox checks all items', async () => {
+    await page.selectOption('[data-check-section]', '__new');
+    await page.fill('[data-check-new]', 'Welt 1'); await page.keyboard.press('Enter'); await wait();
+    for (const t of ['Level 1-1', 'Level 1-2', 'Geheimausgang']) { await page.fill('[data-check-new]', t); await page.keyboard.press('Enter'); await wait(80); }
+    await page.fill('[data-check-new]', 'Welt 2 > Level 2-1'); await page.keyboard.press('Enter'); await wait();
+    const groups = await ev((id) => Store.find('games', id).checklist.map((c) => c.group), eldenId);
+    assert.deepEqual([...new Set(groups)], ['Welt 1', 'Welt 2']);
+    await page.click('.ck-sec [data-action="check-group-toggle"][data-group="Welt 1"]'); await wait();
+    assert.ok(await ev((id) => Store.find('games', id).checklist.filter((c) => c.group === 'Welt 1').every((c) => c.done), eldenId));
+  });
+
+  await test('checklist import from a web page', async () => {
+    await page.click('#inspector [data-action="check-import"]'); await wait(200);
+    await page.fill('[data-imp-url]', 'https://www.mariowiki.com/test');
+    await page.click('[data-imp-load]'); await wait(500);
+    assert.ok(await page.$$eval('[data-imp-item]', (e) => e.length) >= 5);
+    await page.click('.modal [data-submit]'); await wait(200);
+  });
+
+  await test('eBay estimate with preview and deselection', async () => {
+    await ev(async () => { await window.api.ebaySetConfig({ appId: 'a', certId: 'b' }); });
+    await page.click('#inspector [data-action="value-estimate"]'); await wait(500);
+    assert.ok(await page.$$eval('.pv-item', (e) => e.length) >= 5);
+    await page.click('.pv-item:last-child input'); await wait();
+    await page.click('.modal [data-submit]'); await wait(200);
+    const g = await ev((id) => Store.find('games', id), eldenId);
+    assert.ok(g.value > 0);
+    assert.equal(g.priceIgnore.length, 1);
+    assert.equal(g.valueHistory.length, 1);
+  });
+
+  await test('consoles are grouped by manufacturer and sortable', async () => {
+    await ev(() => {
+      for (const [n, p, y] of [['Game Boy', 'Game Boy', 1989], ['Wii U', 'Wii U', 2012], ['Xbox 360 S', 'Xbox 360', 2010]]) Store.consoles.push(newConsole({ name: n, platform: p, year: y }));
+      Store.save(); App.command('view:consoles');
+    });
+    await wait(200);
+    const heads = await page.$$eval('#content .group-head h2', (e) => e.map((x) => x.textContent));
+    assert.deepEqual(heads, ['Nintendo', 'PlayStation', 'Xbox']);
+    await page.selectOption('[data-pref="consoleSort"]', 'year'); await wait();
+    assert.deepEqual(await page.$$eval('#content .group:first-child .card .t', (e) => e.map((x) => x.textContent)), ['Game Boy', 'Wii U']);
+  });
+
+  await test('dashboard can be customized and is persisted', async () => {
+    await ev(() => App.command('view:overview')); await wait(200);
+    await page.click('[data-dash="edit"]'); await wait(200);
+    await page.click('.dash-card[data-widget="platforms"] [data-dash="remove"]'); await wait();
+    await page.click('.dash-add [data-dash="add"][data-id="pick"]'); await wait();
+    await page.click('.dash-card[data-widget="value"] [data-dash="size"][data-size="l"]'); await wait();
+    await page.click('[data-dash="edit"]'); await wait();
+    await page.reload(); await wait(400);
+    await ev(() => App.command('view:overview')); await wait(200);
+    const ids = await page.$$eval('.dash-card[data-widget]', (e) => e.map((x) => x.dataset.widget + ':' + [...x.classList].find((c) => c.startsWith('sz-'))));
+    assert.ok(!ids.some((x) => x.startsWith('platforms')));
+    assert.ok(ids.includes('pick:sz-m'));
+    assert.ok(ids.includes('value:sz-l'));
+  });
+
+  await test('settings open on every tab incl. info', async () => {
+    for (const tab of ['general', 'igdb', 'accounts', 'prices', 'data', 'info']) {
+      await ev((t) => openSettings(t), tab); await wait(250);
+      assert.ok(await page.$eval(`[data-pane="${tab}"]`, (e) => !e.hidden), `tab ${tab}`);
+      await ev(() => closeModal('cancel')); await wait(100);
+    }
+    await ev(() => openSettings('info')); await wait(250);
+    assert.match(await page.$eval('[data-pane="info"]', (e) => e.textContent), /Kristian Steinbeck/);
+    await ev(() => closeModal('cancel'));
+  });
+
+  await test('no uncaught errors in the page', async () => {
+    assert.deepEqual(errors, []);
+  });
+
+  await browser.close();
+  server.close();
+
+  const failed = results.filter((r) => !r[0]);
+  console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`);
+  process.exit(failed.length ? 1 : 0);
+})().catch((err) => { console.error(err); process.exit(1); });
