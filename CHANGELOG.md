@@ -2,6 +2,10 @@
 
 All notable changes to Spielregal. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.8.2 – 2026-12-01
+### Fixed
+- Collector goals: filter buttons (Fehlt, Vorhanden, Wunschliste, Alle, Ausgeblendet) now show the count next to the label instead of below it
+
 ## 0.8.1 – 2026-12-01
 ### Changed
 - Updated to Electron 45 and electron-builder 26 (current Chromium with all security fixes)

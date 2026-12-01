@@ -2,7 +2,7 @@
 
 A desktop app for managing a video game collection – games, consoles, accessories and collectibles – for macOS and Windows. The interface is in German.
 
-![Version](https://img.shields.io/badge/version-0.8.1-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
+![Version](https://img.shields.io/badge/version-0.8.2-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
 
 ## Download
 

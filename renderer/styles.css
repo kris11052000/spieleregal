@@ -808,8 +808,8 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .goal-big { flex: 1 1 280px; min-width: 0; }
 .goal-big b { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; margin-right: 10px; font-variant-numeric: tabular-nums; }
 .goal-big span { color: var(--muted); font-size: 12.5px; }
-.goal-filter button { white-space: nowrap; }
-.goal-filter button .muted { font-variant-numeric: tabular-nums; margin-left: 3px; }
+.goal-filter button { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.goal-filter button .muted { font-variant-numeric: tabular-nums; }
 .goal-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
 .goal-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 7px 12px; }
 .goal-row + .goal-row { border-top: 1px solid var(--line); }
