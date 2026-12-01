@@ -1,7 +1,7 @@
 {
   "name": "spielregal",
   "productName": "Spielregal",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Verwaltung für Videospiele, Konsolen, Wartung und Wunschliste",
   "main": "main.js",
   "author": "Kristian Steinbeck",
@@ -20,11 +20,12 @@
     "verify": "node scripts/verify.js",
     "test": "node test/unit.test.js && node test/ui.test.js",
     "test:unit": "node test/unit.test.js",
-    "test:ui": "node test/ui.test.js"
+    "test:ui": "node test/ui.test.js",
+    "test:smoke": "node scripts/smoke.js"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.12"
   },
   "build": {
     "appId": "de.kris.spielregal",
@@ -52,7 +53,7 @@
       ],
       "identity": null,
       "artifactName": "Spielregal-${version}-Mac-${arch}.${ext}",
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "13.0"
     },
     "dmg": {
       "title": "Spielregal",

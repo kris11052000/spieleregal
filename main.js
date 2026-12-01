@@ -11,6 +11,10 @@ const https = require('https');
 
 const isMac = process.platform === 'darwin';
 
+// Smoke test (CI): start with an empty profile, load the UI, check it and quit
+const SMOKE = process.env.SPIELREGAL_SMOKE === '1';
+if (SMOKE) app.setPath('userData', fs.mkdtempSync(path.join(require('os').tmpdir(), 'spielregal-smoke-')));
+
 // Covers werden als Dateien gespeichert und über cover://img/<datei> geladen
 protocol.registerSchemesAsPrivileged([
   { scheme: 'cover', privileges: { standard: true, secure: true, supportFetchAPI: true } }
@@ -140,6 +144,35 @@ function createWindow() {
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  if (SMOKE) runSmokeTest(mainWindow);
+}
+
+function runSmokeTest(win) {
+  const errors = [];
+  win.webContents.on('console-message', (e, level, message) => {
+    const lvl = e && typeof e === 'object' && 'level' in e ? e.level : level;
+    const msg = e && typeof e === 'object' && 'message' in e ? e.message : message;
+    if (lvl === 'error' || lvl === 3) errors.push(msg);
+  });
+  const finish = (ok, info) => {
+    console.log(ok ? 'SMOKE OK' : 'SMOKE FAILED', info);
+    app.exit(ok ? 0 : 1);
+  };
+  setTimeout(() => finish(false, 'timeout'), 30000);
+  win.webContents.once('did-finish-load', () => setTimeout(async () => {
+    try {
+      const r = await win.webContents.executeJavaScript(`(async () => {
+        const out = { app: typeof App === 'object', api: !!(window.api && window.api.loadDb), nav: document.querySelectorAll('#sidebar .nav').length };
+        App.command('view:collect'); await new Promise((r) => setTimeout(r, 300));
+        out.collect = !!document.querySelector('.collect');
+        App.command('view:overview'); await new Promise((r) => setTimeout(r, 300));
+        out.dash = document.querySelectorAll('.dash-card').length;
+        return out;
+      })()`);
+      const ok = r.app && r.api && r.nav >= 7 && r.collect && r.dash > 0 && !errors.length;
+      finish(ok, JSON.stringify({ ...r, electron: process.versions.electron, errors }));
+    } catch (err) { finish(false, err.message); }
+  }, 1500));
 }
 
 function buildMenu() {

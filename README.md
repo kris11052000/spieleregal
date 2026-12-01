@@ -2,7 +2,7 @@
 
 A desktop app for managing a video game collection – games, consoles, accessories and collectibles – for macOS and Windows. The interface is in German.
 
-![Version](https://img.shields.io/badge/version-0.8.0-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
+![Version](https://img.shields.io/badge/version-0.8.1-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
 
 ## Download
 
@@ -13,6 +13,8 @@ Get the latest installer from **[Releases](../../releases/latest)**:
 | Mac with Intel processor | `Spielregal-<version>-Mac-x64.dmg` |
 | Mac with Apple Silicon (M1–M4) | `Spielregal-<version>-Mac-arm64.dmg` |
 | Windows 10/11 | `Spielregal-Setup-<version>.exe` |
+
+Requires macOS 13 (Ventura) or newer, or Windows 10/11 (64-bit).
 
 > **macOS:** The app is not notarized. On first launch, right-click the app → *Open*, or allow it under *System Settings → Privacy & Security → Open Anyway*.
 

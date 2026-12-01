@@ -2,6 +2,14 @@
 
 All notable changes to Spielregal. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.8.1 – 2026-12-01
+### Changed
+- Updated to Electron 45 and electron-builder 26 (current Chromium with all security fixes)
+- macOS 13 (Ventura) or newer is now required
+
+### Added
+- Smoke test that starts the real app in CI before installers are built
+
 ## 0.8.0 – 2026-12-01
 ### Added
 - Collector goals with four modes: complete set of a platform, rule-based set (publisher, developer, genre, years), game series and custom list

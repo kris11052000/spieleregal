@@ -1,4 +1,4 @@
-# Quick checks: files present, syntax, unit and UI tests.
+# Quick checks: files present, syntax, unit and UI tests, Electron smoke test.
 # Runs on pull requests and branches other than main; on main it runs as the
 # first stage of "Build Installer", so no installer is built when a test fails.
 name: CI
@@ -41,10 +41,18 @@ jobs:
       - name: Unit tests
         run: node test/unit.test.js
 
-      - name: Install Playwright
+      - name: Install dependencies
         run: |
+          for i in 1 2 3; do
+            npm install --no-audit --no-fund && break
+            echo "npm install failed (attempt $i), retrying in 20 s …"; sleep 20
+          done
           npm install --no-save --no-audit --no-fund playwright@1
           npx playwright install --with-deps chromium
 
       - name: UI tests
         run: node test/ui.test.js
+
+      # Starts the real Electron app (empty profile) and checks that the UI loads without errors
+      - name: Electron smoke test
+        run: xvfb-run -a npm run test:smoke
