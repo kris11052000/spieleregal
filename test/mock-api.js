@@ -28,7 +28,7 @@
 // ---------- IGDB-Simulation ----------
 (function () {
   let cfg = { clientId: '', hasSecret: false };
-  try { cfg = JSON.parse(localStorage.getItem('mock.igdb')) || cfg; } catch (_) {}
+  // Simulated credentials live in memory only (never in browser storage)
   const swatch = (txt, hue) => {
     const c = document.createElement('canvas'); c.width = 264; c.height = 352;
     const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 264, 352);
@@ -61,7 +61,7 @@
   window.__igdbCalls = [];
   Object.assign(window.api, {
     igdbGetConfig: async () => ({ ...cfg }),
-    igdbSetConfig: async (c) => { cfg = { clientId: c.clientId, hasSecret: cfg.hasSecret || !!c.clientSecret }; localStorage.setItem('mock.igdb', JSON.stringify(cfg)); return cfg; },
+    igdbSetConfig: async (c) => { cfg = { clientId: c.clientId, hasSecret: cfg.hasSecret || !!c.clientSecret }; return cfg; },
     igdbTest: async () => need() || ok(true, 300),
     igdbSearchGames: async (q) => { window.__igdbCalls.push(q); return need() || ok(GAMES.filter((g) => g.title.toLowerCase().includes(q.toLowerCase().slice(0, 5)))); },
     igdbSearchPlatforms: async (q) => need() || ok(PLATS),
@@ -89,8 +89,8 @@
   const ok = (data, ms = 200) => new Promise((r) => setTimeout(() => r({ ok: true, data }), ms));
   const fail = (code, message) => Promise.resolve({ ok: false, code, message });
   let st = { psn: { connected: false, onlineId: '' }, xbox: { connected: false, gamertag: '' }, ebay: { appId: '', hasCert: false, configured: false } };
-  try { st = JSON.parse(localStorage.getItem('mock.accounts')) || st; } catch (_) {}
-  const persist = () => localStorage.setItem('mock.accounts', JSON.stringify(st));
+  // Simulated account state lives in memory only (never in browser storage)
+  const persist = () => {};
   const PSN = [
     { source: 'psn', id: 'NPWR01', service: 'trophy2', name: 'Elden Ring', platforms: ['PlayStation 5'], icon: '', progress: 71, earned: { platinum: 0, gold: 4, silver: 5, bronze: 20 }, defined: { platinum: 1, gold: 6, silver: 8, bronze: 27 }, lastPlayed: '2026-11-05T20:00:00Z', playtime: 132.3 },
     { source: 'psn', id: 'NPWR02', service: 'trophy', name: 'The Last of Us™ Part II', platforms: ['PlayStation 4'], icon: '', progress: 100, earned: { platinum: 1, gold: 3, silver: 10, bronze: 15 }, defined: { platinum: 1, gold: 3, silver: 10, bronze: 15 }, lastPlayed: '2025-03-01T20:00:00Z', playtime: 41 },
