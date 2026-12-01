@@ -65,6 +65,19 @@
     igdbTest: async () => need() || ok(true, 300),
     igdbSearchGames: async (q) => { window.__igdbCalls.push(q); return need() || ok(GAMES.filter((g) => g.title.toLowerCase().includes(q.toLowerCase().slice(0, 5)))); },
     igdbSearchPlatforms: async (q) => need() || ok(PLATS),
+    igdbGameList: async (o) => {
+      const mk = (id, title, year, platforms, publisher) => ({ igdbId: id, title, year, releaseDate: year + '-06-01', platforms, publisher, developer: publisher, genre: '', thumbUrl: '' });
+      const LISTS = {
+        'game boy': [mk(900, 'Tetris', 1989, ['Game Boy'], 'Nintendo'), mk(901, 'Super Mario Land', 1989, ['Game Boy'], 'Nintendo'),
+          mk(902, "Kirby's Dream Land", 1992, ['Game Boy'], 'Nintendo'), mk(903, 'Mega Man: Dr. Wily’s Revenge', 1991, ['Game Boy'], 'Capcom'),
+          mk(904, 'Pokémon Red Version', 1996, ['Game Boy'], 'Nintendo'), mk(905, 'Future Game', 2099, ['Game Boy'], 'Nintendo')],
+        'the legend of zelda': [mk(950, "The Legend of Zelda: Link's Awakening", 1993, ['Game Boy'], 'Nintendo'),
+          mk(951, 'The Legend of Zelda: Breath of the Wild', 2017, ['Nintendo Switch', 'Wii U'], 'Nintendo'),
+          mk(952, 'The Legend of Zelda: Tears of the Kingdom', 2023, ['Nintendo Switch'], 'Nintendo')]
+      };
+      const list = LISTS[String(o.series || o.platform || '').toLowerCase()] || [];
+      return need() || ok(o.series && o.platform ? list.filter((x) => x.platforms.includes(o.platform)) : list, 300);
+    },
     igdbReleases: async (o) => need() || ok(REL.filter((r) => r.date <= o.to && r.platforms.some((p) => o.platforms.includes(p))), 500),
     coverFromUrl: async (u) => { const n = 'c' + Math.random().toString(16).slice(2) + '.jpg'; window.__covers[n] = imgs[u] || ''; return ok(n, 150); }
   });

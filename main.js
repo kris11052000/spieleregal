@@ -175,6 +175,7 @@ function buildMenu() {
       { label: 'Konsolen', accelerator: 'CmdOrCtrl+3', click: send('view:consoles') },
       { label: 'Zubehör & Sammlerstücke', accelerator: 'CmdOrCtrl+4', click: send('view:accessories') },
       { label: 'Wunschliste', accelerator: 'CmdOrCtrl+5', click: send('view:wishlist') },
+      { label: 'Sammelziele', accelerator: 'CmdOrCtrl+8', click: send('view:collect') },
       { label: 'Release-Kalender', accelerator: 'CmdOrCtrl+6', click: send('view:calendar') },
       { label: 'Etiketten', accelerator: 'CmdOrCtrl+7', click: send('view:labels') },
       { type: 'separator' },
@@ -354,6 +355,7 @@ function registerIpc() {
   ipcMain.handle('igdb:searchGames', wrap((q) => igdb.searchGames(q)));
   ipcMain.handle('igdb:searchPlatforms', wrap((q) => igdb.searchPlatforms(q)));
   ipcMain.handle('igdb:releases', wrap((opts) => igdb.releases(opts || {})));
+  ipcMain.handle('igdb:gameList', wrap((opts) => igdb.gameList(opts || {})));
 
   // ---------- Konten & Preise ----------
   const fetchImpl = (...args) => (net.fetch ? net.fetch(...args) : fetch(...args));

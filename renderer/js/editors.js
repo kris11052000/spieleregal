@@ -241,6 +241,7 @@ function openGameEditor(existing, defaults = {}, opts = {}) {
     ${coverFieldMarkup(cover)}
     <fieldset class="fs"><legend>Allgemein</legend><div class="fields">
       ${field('Titel', `<div class="inline">${input('title', g.title, { placeholder: 'Pflichtfeld – Vorschläge erscheinen beim Tippen', attrs: 'autofocus autocomplete="off"' })}${onlineButton()}</div>`, { full: true, hint: '<div class="sg-hint" data-online-hint></div>' })}
+<div class="dup-warn full" data-dup hidden></div>
       ${field('Plattform', input('platform', g.platform, { placeholder: 'z. B. PlayStation 5', attrs: 'list="platform-list"' }), { hint: '<div class="chips" data-platform-chips></div>' })}
       ${field('Edition', select('edition', EDITION, g.edition))}
       ${field('Inhalt der Edition', input('editionNote', g.editionNote, { placeholder: 'z. B. Steelbook, Artbook, Figur' }), { full: true })}
@@ -302,6 +303,7 @@ function openGameEditor(existing, defaults = {}, opts = {}) {
       let inventoryOk = () => true;
       const validate = () => { submit.disabled = !val('title').trim() || !inventoryOk(); };
       inventoryOk = mountInventory(el, 'game', g.id, validate);
+      const dup = isNew ? mountDuplicateWarning(el, g.id, true) : null;
 
       const syncEdition = () => { noteField.hidden = val('edition') === 'standard'; };
       const syncFormat = () => {
@@ -354,6 +356,7 @@ function openGameEditor(existing, defaults = {}, opts = {}) {
       if (del) del.onclick = async () => { closeModal('cancel'); await deleteItem('games', existing); };
       submit.onclick = () => {
         if (submit.disabled) return;
+        if (dup && !dup.confirm()) return;
         const f = readForm(el);
         Object.assign(g, {
           title: f.title.trim(), platform: f.platform.trim(), publisher: f.publisher.trim(),
@@ -573,6 +576,7 @@ function openWishEditor(existing) {
     ${coverFieldMarkup(cover)}
     <fieldset class="fs"><legend>Allgemein</legend><div class="fields">
       ${field('Titel', `<div class="inline">${input('title', w.title, { placeholder: 'Pflichtfeld – Vorschläge erscheinen beim Tippen', attrs: 'autofocus autocomplete="off"' })}${onlineButton()}</div>`, { full: true, hint: '<div class="sg-hint" data-online-hint></div>' })}
+<div class="dup-warn full" data-dup hidden></div>
       ${field('Art', select('kind', WISH_KIND, w.kind))}
       ${field('Plattform', input('platform', w.platform, { placeholder: 'z. B. PlayStation 5', attrs: 'list="platform-list"' }))}
       <div class="field full"><span>Priorität</span><div class="seg-field">
@@ -604,6 +608,7 @@ function openWishEditor(existing) {
       const validate = () => { submit.disabled = !val('title').trim(); };
       el.querySelector('[name="title"]').addEventListener('input', () => { validate(); if (!cover.cover) refreshCover(); });
       validate();
+      if (isNew) mountDuplicateWarning(el, null, false);
 
       const setv = (n, v) => { const x = el.querySelector(`[name="${n}"]`); if (x) x.value = v; };
       const titleInput = el.querySelector('[name="title"]');

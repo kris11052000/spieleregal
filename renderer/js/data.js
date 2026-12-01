@@ -125,7 +125,7 @@ const Store = {
     return {
       version: 1,
       settings: { prefixGame: 'SP', prefixConsole: 'KO', prefixAccessory: 'ZB', defaultInterval: 6, amazonTag: '', ebayCampaign: '', accountsAutoAdd: true, accountsAutoFormat: 'digital' },
-      games: [], consoles: [], wishlist: [], accessories: [], sync: {}
+      games: [], consoles: [], wishlist: [], accessories: [], goals: [], sync: {}
     };
   },
 
@@ -133,7 +133,7 @@ const Store = {
     const loaded = await window.api.loadDb();
     const base = this.empty();
     this.data = loaded ? { ...base, ...loaded, settings: { ...base.settings, ...(loaded.settings || {}) } } : base;
-    for (const key of ['games', 'consoles', 'wishlist', 'accessories']) if (!Array.isArray(this.data[key])) this.data[key] = [];
+    for (const key of ['games', 'consoles', 'wishlist', 'accessories', 'goals']) if (!Array.isArray(this.data[key])) this.data[key] = [];
     if (!this.data.sync || typeof this.data.sync !== 'object') this.data.sync = {};
     // Migration: „Digital“ war früher ein Zustand
     for (const g of this.data.games) {
@@ -157,6 +157,7 @@ const Store = {
   get consoles() { return this.data.consoles; },
   get wishlist() { return this.data.wishlist; },
   get accessories() { return this.data.accessories; },
+  get goals() { return this.data.goals; },
   get settings() { return this.data.settings; },
 
   find(kind, id) { return this.data[kind].find((x) => x.id === id) || null; },
@@ -216,7 +217,8 @@ const Store = {
   merge(imported) {
     let added = 0;
     const sig = (x) => String(x.title || x.name || '').trim().toLowerCase() + '|' + String(x.platform || '').toLowerCase();
-    for (const key of ['games', 'consoles', 'wishlist', 'accessories']) {
+    for (const key of ['games', 'consoles', 'wishlist', 'accessories', 'goals']) {
+      if (!Array.isArray(this.data[key])) this.data[key] = [];
       const ids = new Set(this.data[key].map((x) => x.id));
       const sigs = new Set(this.data[key].map(sig));
       for (const item of imported[key] || []) {

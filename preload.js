@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   igdbSearchGames: (q) => ipcRenderer.invoke('igdb:searchGames', q),
   igdbSearchPlatforms: (q) => ipcRenderer.invoke('igdb:searchPlatforms', q),
   igdbReleases: (opts) => ipcRenderer.invoke('igdb:releases', opts),
+  igdbGameList: (opts) => ipcRenderer.invoke('igdb:gameList', opts),
   coverFromUrl: (url, opts) => ipcRenderer.invoke('cover:fromUrl', url, opts),
   accountsStatus: () => ipcRenderer.invoke('accounts:status'),
   psnConnect: (npsso) => ipcRenderer.invoke('psn:connect', npsso),

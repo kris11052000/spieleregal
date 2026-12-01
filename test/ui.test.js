@@ -197,6 +197,103 @@ async function test(name, fn) {
     await ev(() => closeModal('cancel'));
   });
 
+  // ---------- 0.8.0: collecting ----------
+
+  await test('duplicate warning when adding a game that is already owned', async () => {
+    await ev(() => App.command('view:library')); await wait();
+    const before = await ev(() => Store.games.length);
+    await page.click('[data-action="new"]'); await wait(200);
+    await page.fill('[name="title"]', 'Elden Ring');
+    await page.fill('[name="platform"]', 'PlayStation 5'); await wait(400);
+    assert.ok(await page.$eval('[data-dup]', (e) => !e.hidden), 'warning visible');
+    await page.click('[data-submit]'); await wait(200);
+    assert.equal(await page.$eval('[data-submit]', (e) => e.textContent.trim()), 'Trotzdem sichern');
+    assert.equal(await ev(() => Store.games.length), before, 'not saved on first click');
+    await page.fill('[name="platform"]', 'PlayStation 4'); await wait(400);
+    assert.ok(await page.$eval('[data-dup]', (e) => e.hidden), 'other platform is no duplicate');
+    await page.click('[data-modal="cancel"]'); await wait(150);
+  });
+
+  await test('collector goal from a custom list', async () => {
+    await ev(() => App.command('view:collect')); await wait(200);
+    await page.click('[data-goal="new"][data-mode="custom"]'); await wait(200);
+    await page.fill('[name="name"]', 'PS-Klassiker');
+    await page.fill('[name="customList"]', 'Elden Ring\nGhost of Tsushima\nBloodborne\nBloodborne');
+    await page.click('.modal [data-submit]'); await wait(300);
+    const s = await ev(() => Collect.stats(Store.goals[0]));
+    assert.equal(s.total, 3, 'duplicates in the list are merged');
+    assert.equal(s.have, 2);
+    const wishes = await ev(() => Store.wishlist.length);
+    await page.click('.goal-row [data-goal="wish"]'); await wait(200);
+    assert.equal(await ev(() => Store.wishlist.length), wishes + 1);
+    assert.equal(await ev(() => Collect.stats(Store.goals[0]).wish), 1);
+    await page.click('[data-goal="back"]'); await wait(150);
+    assert.equal(await page.$$eval('.goal-card', (e) => e.length), 1);
+  });
+
+  await test('rule-based goal loads the platform list from IGDB', async () => {
+    await ev(async () => { await window.api.igdbSetConfig({ clientId: 'x', clientSecret: 'y' }); await Online.refresh(); });
+    await ev(() => { const g = newGame({ title: 'Tetris', platform: 'Game Boy' }); Store.games.push(g); Store.save(); });
+    await page.click('[data-goal="new"]'); await wait(200);
+    await page.click('label:has([name="mode"][value="rules"])');
+    await page.fill('[name="platform"]', 'Game Boy');
+    await page.fill('[name="publisher"]', 'Nintendo');
+    await page.fill('[name="name"]', 'Game Boy – nur Nintendo');
+    await page.click('.modal [data-submit]'); await wait(700);
+    const g = await ev(() => Store.goals.find((x) => x.mode === 'rules'));
+    assert.deepEqual(g.items.map((x) => x.title), ['Tetris', 'Super Mario Land', "Kirby's Dream Land", 'Pokémon Red Version'], 'Capcom and unreleased filtered');
+    assert.equal(await ev(() => Collect.stats(Store.goals.find((x) => x.mode === 'rules')).have), 1);
+    await page.click('.goal-row [data-goal="skip"]'); await wait();
+    await page.click('.goal-row [data-goal="mark"]'); await wait();
+    const s = await ev(() => Collect.stats(Store.goals.find((x) => x.mode === 'rules')));
+    assert.equal(s.total, 3);
+    assert.equal(s.have, 2);
+    await page.click('[data-goal="back"]'); await wait(150);
+  });
+
+  await test('series tracker shows series and tracks missing parts', async () => {
+    const names = await page.$$eval('.series-row .series-name b', (e) => e.map((x) => x.textContent));
+    assert.ok(names.includes('The Legend of Zelda'));
+    await page.click('[data-goal="track"][data-series="The Legend of Zelda"]'); await wait(700);
+    const s = await ev(() => Collect.stats(Store.goals.find((x) => x.mode === 'series')));
+    assert.equal(s.total, 3);
+    assert.equal(s.have, 1);
+    await page.click('[data-goal="back"]'); await wait(150);
+    const zelda = await page.$$eval('.series-row', (rows) => rows.map((r) => r.textContent).find((t) => t.includes('Zelda')));
+    assert.match(zelda, /1\/3/);
+    assert.match(zelda, /2 fehlen/);
+  });
+
+  await test('console profile and battery reminder', async () => {
+    const id = await ev(() => Store.consoles.find((c) => c.platform === 'PlayStation 5').id);
+    await ev((x) => App.select('console', x), id); await wait(200);
+    assert.ok(await page.$('#inspector .mpanel[data-panel="profile"] .pf-tiles'), 'profile panel');
+    assert.equal(await page.$('#inspector .mpanel[data-panel="battery"]'), null, 'no battery panel yet');
+    await page.click('#inspector [data-action="edit"]'); await wait(200);
+    await page.fill('[name="color"]', 'Weiß');
+    await page.selectOption('[name="battKind"]', 'clock');
+    await page.fill('[name="battLast"]', '2020-01-01');
+    await page.click('[data-submit]'); await wait(200);
+    const c = await ev((x) => Store.find('consoles', x), id);
+    assert.equal(c.color, 'Weiß');
+    assert.equal(c.battery.kind, 'clock');
+    assert.equal(c.battery.interval, 24);
+    assert.ok(await ev((x) => Hardware.batteryIsDue(Store.find('consoles', x)), id), 'due');
+    await page.click('#inspector [data-action="battery-done"]'); await wait(200);
+    assert.ok(!(await ev((x) => Hardware.batteryIsDue(Store.find('consoles', x)), id)), 'no longer due');
+    assert.equal(await ev((x) => Store.find('consoles', x).battery.log.length, id), 1);
+  });
+
+  await test('dashboard shows collector goals and batteries', async () => {
+    await ev(() => App.command('view:overview')); await wait(200);
+    assert.ok(await page.$('.dash-card[data-widget="goals"] .dash-goal'));
+    assert.ok(await page.$('.dash-card[data-widget="batteries"] .state'));
+    await page.click('.dash-card[data-widget="goals"] .dash-goal'); await wait(200);
+    assert.equal(await ev(() => App.state.view), 'collect');
+    assert.ok(await page.$('.goal-top'));
+    await ev(() => { App.state.goalOpen = null; });
+  });
+
   await test('no uncaught errors in the page', async () => {
     assert.deepEqual(errors, []);
   });

@@ -2,8 +2,15 @@
 
 All notable changes to Spielregal. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.8.0 – 2026-12-01
 ### Added
+- Collector goals with four modes: complete set of a platform, rule-based set (publisher, developer, genre, years), game series and custom list
+- Goal lists come from IGDB; owned games are ticked off automatically, missing ones can go to the wishlist, be marked as owned or hidden
+- Series tracker: every series in the library with progress and missing parts
+- Duplicate warning when adding a game or wish that is already in the collection
+- Console profile: games, accessories, completion, playtime and total value per console, plus colour, firmware, storage, production date and mods
+- Battery reminders for consoles, controllers and cartridges (built-in battery, replaceable batteries, save battery, clock battery)
+- Dashboard cards for collector goals and batteries
 - Automated tests (unit + UI) that run before every build
 - Weekly dependency report as a GitHub issue
 

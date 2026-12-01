@@ -60,6 +60,7 @@ const Views = {
       ${nav('consoles', 'Konsolen', 'gamepad', due ? `${due} fällig` : (Store.consoles.length || ''), due ? 'warn' : '')}
       ${nav('accessories', 'Zubehör & Extras', 'headphones', Store.accessories.length || '')}
       ${nav('wishlist', 'Wunschliste', 'star', Store.wishlist.length || '')}
+      ${nav('collect', 'Sammelziele', 'target', Store.goals.length || '')}
       ${nav('calendar', 'Release-Kalender', 'calendar')}
       ${nav('labels', 'Etiketten', 'qr')}
       ${plist.length ? `<div class="side-section"><div class="side-title">Plattformen</div>
@@ -144,6 +145,7 @@ const Views = {
           <div class="seg text"><button class="${state.labelLayout === 'sheet' ? 'on' : ''}" data-label-layout="sheet">A4-Bogen 3 × 8</button><button class="${state.labelLayout === 'single' ? 'on' : ''}" data-label-layout="single">Einzeln 60 × 30 mm</button></div>
           <button class="btn" data-action="labels-pdf" ${state.labelSel.size ? '' : 'disabled'}>${icon('download')}PDF</button>
           <button class="btn primary" data-action="labels-print" ${state.labelSel.size ? '' : 'disabled'}>${icon('printer')}Drucken</button>`;
+      case 'collect': return Collect.toolbar(state, title, search);
       case 'overview':
         return `${title}<span style="flex:1"></span>
           <button class="btn ${state.dashEdit ? 'primary' : ''}" data-dash="edit">${icon(state.dashEdit ? 'check' : 'grid')}${state.dashEdit ? 'Fertig' : 'Anpassen'}</button>`;

@@ -2,7 +2,7 @@
 
 A desktop app for managing a video game collection – games, consoles, accessories and collectibles – for macOS and Windows. The interface is in German.
 
-![Version](https://img.shields.io/badge/version-0.7.1-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
+![Version](https://img.shields.io/badge/version-0.8.0-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
 
 ## Download
 
@@ -25,6 +25,8 @@ Get the latest installer from **[Releases](../../releases/latest)**:
 - Storage location and slot, condition photos and receipts, seller and warranty
 - Lending tracker with due dates and overdue warnings
 - Wishlist and release calendar
+- Collector goals (complete sets, rule-based sets, series, custom lists) and series tracker
+- Duplicate warning, console profile and battery reminders
 
 **Data & integrations**
 - Game and console data from IGDB (cover, release date, publisher, genre, age rating)

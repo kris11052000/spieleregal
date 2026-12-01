@@ -316,12 +316,82 @@ function createIgdb({ configFile, fetchImpl }) {
     return [...games.values()].sort((a, b) => a.date.localeCompare(b.date) || b.hype - a.hype);
   }
 
+  // ---------- Collector goals: complete game lists ----------
+
+  const LIST_FIELDS = ['name', 'first_release_date', 'cover.image_id', 'platforms.name', 'genres.name',
+    'involved_companies.company.name', 'involved_companies.publisher', 'involved_companies.developer',
+    'game_type.type', 'category', 'version_parent'];
+  const platformIdCache = new Map();
+
+  async function platformId(name) {
+    if (platformIdCache.has(name)) return platformIdCache.get(name);
+    const igdbName = toIgdbPlatform(name);
+    let rows = await query('platformLookup', 'platforms', ['name'], `where name = ${quote(igdbName)}; limit 5;`);
+    if (!rows.length) rows = await query('platformLookup', 'platforms', ['name'], `search ${quote(name)}; limit 5;`);
+    const hit = rows.find((r) => toLocalPlatform(r.name).toLowerCase() === name.toLowerCase()) || rows[0];
+    if (!hit) throw new IgdbError('notfound', `Plattform „${name}“ wurde bei IGDB nicht gefunden.`);
+    platformIdCache.set(name, hit.id);
+    return hit.id;
+  }
+
+  /** Game ids of a series: IGDB "collections" and "franchises" with that name */
+  async function seriesGameIds(name) {
+    const ids = new Set();
+    const wanted = name.trim().toLowerCase();
+    for (const endpoint of ['collections', 'franchises']) {
+      const rows = await query(endpoint, endpoint, ['name', 'games'], `search ${quote(name)}; limit 10;`).catch(() => []);
+      const exact = rows.filter((r) => String(r.name || '').toLowerCase() === wanted);
+      for (const r of exact.length ? exact : rows.slice(0, 1)) for (const id of r.games || []) ids.add(id);
+    }
+    return [...ids];
+  }
+
+  /** Full game list for a platform and/or series (main games only, no DLC or editions) */
+  async function gameList({ platform, series } = {}) {
+    const rows = [];
+    if (series) {
+      const ids = await seriesGameIds(series);
+      if (!ids.length) throw new IgdbError('notfound', `Reihe „${series}“ wurde bei IGDB nicht gefunden.`);
+      for (let i = 0; i < ids.length; i += 400) {
+        rows.push(...await query('gameList', 'games', LIST_FIELDS, `where id = (${ids.slice(i, i + 400).join(',')}); limit 500;`));
+      }
+    } else if (platform) {
+      const pid = await platformId(platform);
+      for (let page = 0; page < 12; page++) {
+        const part = await query('gameList', 'games', LIST_FIELDS, `where platforms = (${pid}); sort name asc; limit 500; offset ${page * 500};`);
+        rows.push(...part);
+        if (part.length < 500) break;
+      }
+    } else return [];
+    const out = [];
+    for (const g of rows) {
+      const t = typeOf(g);
+      if (!t || t.group !== 'game' || g.version_parent) continue;
+      const platforms = (g.platforms || []).map((p) => toLocalPlatform(p.name)).filter(Boolean);
+      if (series && platform && !platforms.some((p) => p.toLowerCase() === platform.toLowerCase())) continue;
+      const companies = g.involved_companies || [];
+      const names = (pred) => [...new Set(companies.filter(pred).map((c) => c.company && c.company.name).filter(Boolean))].join(', ');
+      out.push({
+        igdbId: g.id,
+        title: g.name || '',
+        year: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null,
+        releaseDate: isoFromUnix(g.first_release_date),
+        platforms,
+        publisher: names((c) => c.publisher),
+        developer: names((c) => c.developer),
+        genre: (g.genres || []).map((x) => GENRES[x.name] || x.name).filter(Boolean).join(' / '),
+        thumbUrl: image(g.cover && g.cover.image_id, 'cover_small')
+      });
+    }
+    return out.sort((a, b) => String(a.releaseDate || '9999').localeCompare(String(b.releaseDate || '9999')) || a.title.localeCompare(b.title));
+  }
+
   async function test() {
     await request('platforms', 'fields name; limit 1;');
     return true;
   }
 
-  return { loadConfig, saveConfig, publicConfig, searchGames, searchPlatforms, releases, test, IgdbError, toIgdbPlatform };
+  return { loadConfig, saveConfig, publicConfig, searchGames, searchPlatforms, releases, gameList, test, IgdbError, toIgdbPlatform };
 }
 
 module.exports = { createIgdb, IgdbError, uskFrom, typeOf };
