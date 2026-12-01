@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   deleteCover: (name) => ipcRenderer.invoke('cover:delete', name),
   coverUrl: (name) => (name ? 'cover://img/' + encodeURIComponent(name) : ''),
   labelsPdf: (html, layout, name) => ipcRenderer.invoke('labels:pdf', { html, layout, name }),
+  reportPdf: (html, name) => ipcRenderer.invoke('report:pdf', { html, name }),
   labelsPrint: (html, layout) => ipcRenderer.invoke('labels:print', { html, layout }),
   exportBackup: (data) => ipcRenderer.invoke('backup:export', data),
   importBackup: () => ipcRenderer.invoke('backup:import'),

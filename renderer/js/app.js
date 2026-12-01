@@ -8,7 +8,7 @@ function toast(message) {
   toast.t = setTimeout(() => el.classList.remove('show'), 2400);
 }
 
-const PREF_KEYS = ['goalFilter', 'sort', 'group', 'consoleSort', 'consoleGroup', 'checkCollapsed', 'layout', 'inspector', 'wishSort', 'labelLayout', 'calRange', 'calPlatforms', 'calType', 'calPopular'];
+const PREF_KEYS = ['insightTab', 'goalFilter', 'sort', 'group', 'consoleSort', 'consoleGroup', 'checkCollapsed', 'layout', 'inspector', 'wishSort', 'labelLayout', 'calRange', 'calPlatforms', 'calType', 'calPopular'];
 
 const App = {
   state: {
@@ -88,6 +88,7 @@ const App = {
         return { title: 'Release-Kalender', subtitle: `${n} Termin${n === 1 ? '' : 'e'}${stand}` };
       }
       case 'collect': return Collect.toolbarInfo(s);
+      case 'insights': return Insights.toolbarInfo(s);
       case 'labels': {
         const n = s.labelSel.size;
         return { title: 'Etiketten', subtitle: n ? `${n} ausgewählt` : 'Einträge auswählen' };
@@ -109,6 +110,7 @@ const App = {
       : s.view === 'wishlist' ? Views.wishlist(s)
       : s.view === 'calendar' ? Views.calendar(s)
       : s.view === 'collect' ? Views.collect(s)
+      : s.view === 'insights' ? Views.insights(s)
       : Views.labels(s);
     content.scrollTop = scroll;
     content.style.overflow = s.view === 'labels' ? 'hidden' : '';
@@ -349,7 +351,7 @@ const App = {
     }
     // Ohne natives Menü (z. B. im Browser) Tastenkürzel selbst behandeln
     if (mod && !window.api.hasNativeMenu) {
-      const map = { n: 'new', f: 'find', ',': 'settings', 1: 'view:overview', 2: 'view:library', 3: 'view:consoles', 4: 'view:accessories', 5: 'view:wishlist', 6: 'view:calendar', 7: 'view:labels', 8: 'view:collect' };
+      const map = { n: 'new', f: 'find', ',': 'settings', 1: 'view:overview', 2: 'view:library', 3: 'view:consoles', 4: 'view:accessories', 5: 'view:wishlist', 6: 'view:calendar', 7: 'view:labels', 8: 'view:collect', 9: 'view:insights' };
       if (map[e.key]) { e.preventDefault(); return this.command(map[e.key]); }
     }
     if (!typing && (e.key === 'Delete' || e.key === 'Backspace')) {

@@ -2,7 +2,21 @@
 
 All notable changes to Spielregal. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.8.2 – 2026-12-01
+## 0.9.0 – 2026-12-01
+### Added
+- New "Auswertung" section with four tabs:
+  - Statistics: games, completion rate, playtime, average rating, spending; by platform, genre, release period, purchase year, status, publisher, most played and ratings
+  - Value history: collection value vs. purchase value per month as a chart, biggest gains and losses
+  - Trophy wall: platinum trophies, 100 % achievements and finished games
+  - Year in review: bought, spent, finished, played, value change and highlights per year
+- Insurance report as PDF: all physical items with inventory number, condition, purchase, current value, photos and receipts
+- Shelf view in the library: games as spines on shelves per platform, cover on hover
+- Ratings with 1–5 stars, rating badge and sorting by rating or last played
+- Play timer and diary: start/stop sessions, playtime and "last played" are updated, notes per session, manual entries
+- Play queue ("Als Nächstes spielen"): plan your next games, reorder them on the dashboard, library filter
+- Completion date is recorded when a game is set to finished
+
+
 ### Fixed
 - Collector goals: filter buttons (Fehlt, Vorhanden, Wunschliste, Alle, Ausgeblendet) now show the count next to the label instead of below it
 

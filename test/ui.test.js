@@ -294,6 +294,82 @@ async function test(name, fn) {
     await ev(() => { App.state.goalOpen = null; });
   });
 
+  // ---------- 0.9.0: playing & insights ----------
+
+  const elden = await ev(() => Store.games.find((g) => g.title === 'Elden Ring').id);
+
+  await test('rating with stars, badge and sort', async () => {
+    await ev((id) => { App.command('view:library'); App.select('game', id); }, elden); await wait(200);
+    await page.click('#inspector [data-action="rate"][data-rate="4"]'); await wait();
+    assert.equal(await ev((id) => Store.find('games', id).rating, elden), 4);
+    assert.ok(await page.$('#content .card.sel .badge.rating'), 'rating badge on the card');
+    await page.selectOption('[data-pref="sort"]', 'rating'); await wait();
+    assert.equal(await page.$eval('#content .card .t', (e) => e.textContent), 'Elden Ring');
+    await page.selectOption('[data-pref="sort"]', 'title'); await wait();
+  });
+
+  await test('play timer and diary', async () => {
+    const before = await ev((id) => Number(Store.find('games', id).playtime) || 0, elden);
+    await page.click('#inspector [data-action="timer-start"]'); await wait(200);
+    assert.ok(await page.$('#sidebar .timer-chip'), 'running timer in the sidebar');
+    await ev((id) => { Store.find('games', id).timer = new Date(Date.now() - 90 * 60000).toISOString(); App.renderInspector(); }, elden); await wait();
+    await page.click('#inspector [data-action="timer-stop"]'); await wait(200);
+    assert.equal(await page.$eval('.modal [name="minutes"]', (e) => e.value), '90');
+    await page.fill('.modal [name="note"]', 'Malenia besiegt');
+    await page.click('.modal [data-submit]'); await wait(200);
+    const g = await ev((id) => Store.find('games', id), elden);
+    assert.equal(g.timer, null);
+    assert.equal(g.sessions.length, 1);
+    assert.equal(g.sessions[0].note, 'Malenia besiegt');
+    assert.equal(Math.round((g.playtime - before) * 10) / 10, 1.5);
+    assert.match(await page.$eval('#inspector .diary', (e) => e.textContent), /Malenia besiegt/);
+    assert.equal(await page.$('#sidebar .timer-chip'), null);
+  });
+
+  await test('play queue in the inspector, library filter and dashboard', async () => {
+    await page.click('#inspector [data-action="queue-toggle"]'); await wait(200);
+    assert.deepEqual(await ev(() => Store.settings.queue), [elden]);
+    await page.selectOption('[data-pref="statusFilter"]', 'queue'); await wait();
+    assert.equal(await page.$$eval('#content .card', (e) => e.length), 1);
+    await page.selectOption('[data-pref="statusFilter"]', ''); await wait();
+    await ev(() => App.command('view:overview')); await wait(200);
+    assert.ok(await page.$('.dash-card[data-widget="queue"] .q-item'));
+  });
+
+  await test('shelf view shows one spine per game', async () => {
+    await ev(() => App.command('view:library')); await wait();
+    await page.click('[data-layout="shelf"]'); await wait(200);
+    const n = await ev(() => Store.games.length);
+    assert.equal(await page.$$eval('#content .spine', (e) => e.length), n);
+    assert.ok(await page.$$eval('#content .shelf', (e) => e.length) >= 2, 'one shelf per platform');
+    await page.click('#content .spine'); await wait(200);
+    assert.ok(await page.$('#inspector .insp'), 'click selects the game');
+    await page.click('[data-layout="grid"]'); await wait();
+  });
+
+  await test('insights: statistics, value chart, trophy wall and year in review', async () => {
+    await ev(() => App.command('view:insights')); await wait(200);
+    assert.ok(await page.$$eval('.insights .tiles .tile', (e) => e.length) >= 5);
+    assert.ok(await page.$$eval('.insights .bars', (e) => e.length) >= 4);
+    await page.click('[data-insight-tab="value"]'); await wait(200);
+    assert.ok(await page.$('.insights svg.line-chart polyline'), 'value chart drawn');
+    await page.click('[data-insight-tab="wall"]'); await wait(200);
+    const wall = await page.$$eval('.wall-item .t', (e) => e.map((x) => x.textContent));
+    assert.ok(wall.includes('The Last of Us Part II'), 'completed game on the wall');
+    await page.click('[data-insight-tab="year"]'); await wait(200);
+    assert.match(await page.$eval('.yr-head h2', (e) => e.textContent), new RegExp(String(new Date().getFullYear())));
+    assert.match(await page.$eval('.insights', (e) => e.textContent), /Elden Ring/);
+  });
+
+  await test('insurance report contains all physical items', async () => {
+    await page.click('[data-insight="report"]'); await wait(300);
+    const r = await ev(() => window.__report);
+    assert.ok(r && r.html.includes('Versicherungsübersicht'));
+    const inv = await ev(() => Store.consoles[0].inventory);
+    assert.ok(r.html.includes(inv), 'console inventory number in the report');
+    assert.ok(!r.html.includes('>Digital<'), 'no digital section');
+  });
+
   await test('no uncaught errors in the page', async () => {
     assert.deepEqual(errors, []);
   });

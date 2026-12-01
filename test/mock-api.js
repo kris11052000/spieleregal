@@ -25,6 +25,9 @@
   window.__covers = covers;
 })();
 
+// ---------- PDF report (simulation) ----------
+window.api.reportPdf = async (html, name) => { window.__report = { html, name }; return true; };
+
 // ---------- IGDB-Simulation ----------
 (function () {
   let cfg = { clientId: '', hasSecret: false };

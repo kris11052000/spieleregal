@@ -61,6 +61,7 @@ const Views = {
       ${nav('accessories', 'Zubehör & Extras', 'headphones', Store.accessories.length || '')}
       ${nav('wishlist', 'Wunschliste', 'star', Store.wishlist.length || '')}
       ${nav('collect', 'Sammelziele', 'target', Store.goals.length || '')}
+      ${nav('insights', 'Auswertung', 'chart')}
       ${nav('calendar', 'Release-Kalender', 'calendar')}
       ${nav('labels', 'Etiketten', 'qr')}
       ${plist.length ? `<div class="side-section"><div class="side-title">Plattformen</div>
@@ -146,6 +147,7 @@ const Views = {
           <button class="btn" data-action="labels-pdf" ${state.labelSel.size ? '' : 'disabled'}>${icon('download')}PDF</button>
           <button class="btn primary" data-action="labels-print" ${state.labelSel.size ? '' : 'disabled'}>${icon('printer')}Drucken</button>`;
       case 'collect': return Collect.toolbar(state, title, search);
+      case 'insights': return Insights.toolbar(state, title);
       case 'overview':
         return `${title}<span style="flex:1"></span>
           <button class="btn ${state.dashEdit ? 'primary' : ''}" data-dash="edit">${icon(state.dashEdit ? 'check' : 'grid')}${state.dashEdit ? 'Fertig' : 'Anpassen'}</button>`;

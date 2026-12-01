@@ -209,6 +209,7 @@ function buildMenu() {
       { label: 'Zubehör & Sammlerstücke', accelerator: 'CmdOrCtrl+4', click: send('view:accessories') },
       { label: 'Wunschliste', accelerator: 'CmdOrCtrl+5', click: send('view:wishlist') },
       { label: 'Sammelziele', accelerator: 'CmdOrCtrl+8', click: send('view:collect') },
+      { label: 'Auswertung', accelerator: 'CmdOrCtrl+9', click: send('view:insights') },
       { label: 'Release-Kalender', accelerator: 'CmdOrCtrl+6', click: send('view:calendar') },
       { label: 'Etiketten', accelerator: 'CmdOrCtrl+7', click: send('view:labels') },
       { type: 'separator' },
@@ -307,6 +308,26 @@ function registerIpc() {
       preferCSSPageSize: true,
       pageSize: pageSizeFor(layout),
       margins: { top: 0, bottom: 0, left: 0, right: 0 }
+    }));
+    fs.writeFileSync(res.filePath, pdf);
+    shell.showItemInFolder(res.filePath);
+    return true;
+  });
+
+  ipcMain.handle('report:pdf', async (_e, { html, name }) => {
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Bericht als PDF sichern',
+      defaultPath: (name || 'Spielregal-Bericht') + '.pdf',
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    });
+    if (res.canceled || !res.filePath) return false;
+    const pdf = await withLabelWindow(html, (win) => win.webContents.printToPDF({
+      printBackground: true,
+      pageSize: 'A4',
+      margins: { top: 0.5, bottom: 0.5, left: 0.5, right: 0.5 },
+      displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: '<div style="font-size:8px;color:#888;width:100%;text-align:center">Seite <span class="pageNumber"></span> von <span class="totalPages"></span></div>'
     }));
     fs.writeFileSync(res.filePath, pdf);
     shell.showItemInFolder(res.filePath);
