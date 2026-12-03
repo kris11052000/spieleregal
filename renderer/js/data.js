@@ -107,6 +107,11 @@ function manufacturerFor(platform) {
 
 /** Marke für die Gruppierung der Konsolen */
 const BRAND_ORDER = ['Nintendo', 'PlayStation', 'Xbox', 'Sega', 'Atari', 'Sonstige'];
+/** Manufacturer order on the consoles page (can be rearranged by dragging) */
+function brandOrder() {
+  const saved = (Store.settings && Store.settings.brandOrder) || [];
+  return [...saved, ...BRAND_ORDER.filter((b) => !saved.includes(b))];
+}
 function consoleBrand(c) {
   const m = manufacturerFor(c.platform || c.name);
   if (m === 'Sony') return 'PlayStation';

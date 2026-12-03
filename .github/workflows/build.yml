@@ -100,6 +100,17 @@ jobs:
           done
           exit 1
 
+      # Start the packaged app once (Apple Silicon and Windows runners) – catches packaging problems
+      - name: Smoke test packaged app
+        if: matrix.script != 'dist:mac-intel'
+        shell: bash
+        env:
+          SPIELREGAL_SMOKE: '1'
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then APP="$(ls -d dist/mac*/Spielregal.app | head -1)/Contents/MacOS/Spielregal"; else APP="dist/win-unpacked/Spielregal.exe"; fi
+          echo "Starting $APP"
+          "$APP" && echo "Packaged app started and passed the smoke test"
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
@@ -111,6 +122,8 @@ jobs:
   release:
     name: Publish release
     needs: build
+    # Only main publishes; manual runs on other branches just build and test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

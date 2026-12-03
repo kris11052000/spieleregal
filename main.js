@@ -1,11 +1,12 @@
 // Spielregal – Hauptprozess (Fenster, Dateien, Druck)
-const { app, BrowserWindow, ipcMain, dialog, nativeImage, protocol, net, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeImage, protocol, net, shell, Menu, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const crypto = require('crypto');
 const { createIgdb } = require('./igdb');
-const { createPsn, createXbox, createEbay, wikipediaImage, commonsSearch } = require('./services');
+const { createPsn, createXbox, createEbay } = require('./services');
+const { pdfText } = require('./pdftext');
 const { productShot } = require('./imagefit');
 const https = require('https');
 
@@ -147,6 +148,21 @@ function createWindow() {
   if (SMOKE) runSmokeTest(mainWindow);
 }
 
+// ---------- OCR (receipt photos) ----------
+// Tesseract runs locally; the German language model (~2 MB) is downloaded once and cached.
+let ocrWorker = null;
+async function ocrImage(file) {
+  if (!ocrWorker) {
+    const { createWorker } = require('tesseract.js');
+    const cachePath = path.join(paths.data, 'ocr');
+    fs.mkdirSync(cachePath, { recursive: true });
+    ocrWorker = await createWorker('deu', 1, { cachePath });
+  }
+  const { data } = await ocrWorker.recognize(file);
+  return data.text || '';
+}
+app.on('will-quit', () => { if (ocrWorker) ocrWorker.terminate().catch(() => {}); });
+
 function runSmokeTest(win) {
   const errors = [];
   win.webContents.on('console-message', (e, level, message) => {
@@ -158,7 +174,7 @@ function runSmokeTest(win) {
     console.log(ok ? 'SMOKE OK' : 'SMOKE FAILED', info);
     app.exit(ok ? 0 : 1);
   };
-  setTimeout(() => finish(false, 'timeout'), 30000);
+  setTimeout(() => finish(false, 'timeout'), 150000);
   win.webContents.once('did-finish-load', () => setTimeout(async () => {
     try {
       const r = await win.webContents.executeJavaScript(`(async () => {
@@ -167,9 +183,18 @@ function runSmokeTest(win) {
         out.collect = !!document.querySelector('.collect');
         App.command('view:overview'); await new Promise((r) => setTimeout(r, 300));
         out.dash = document.querySelectorAll('.dash-card').length;
+        const c = document.createElement('canvas'); c.width = 900; c.height = 220;
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 220); x.fillStyle = '#000'; x.font = '44px Arial';
+        x.fillText('Datum 14.03.2025', 30, 80); x.fillText('Gesamtbetrag 49,99 EUR', 30, 170);
+        out.ocrImage = c.toDataURL('image/png');
         return out;
       })()`);
-      const ok = r.app && r.api && r.nav >= 7 && r.collect && r.dash > 0 && !errors.length;
+      // receipt OCR (downloads the language model on first use)
+      const img = path.join(app.getPath('userData'), 'ocr-probe.png');
+      fs.writeFileSync(img, Buffer.from(r.ocrImage.split(',')[1], 'base64'));
+      delete r.ocrImage;
+      try { r.ocr = (await ocrImage(img)).replace(/\s+/g, ' ').trim(); } catch (err) { r.ocr = 'ERROR ' + err.message; }
+      const ok = r.app && r.api && r.nav >= 7 && r.collect && r.dash > 0 && !errors.length && /49[,.]99/.test(r.ocr);
       finish(ok, JSON.stringify({ ...r, electron: process.versions.electron, errors }));
     } catch (err) { finish(false, err.message); }
   }, 1500));
@@ -279,6 +304,18 @@ function registerIpc() {
     }
     return out;
   });
+  // Text of a receipt (PDF text layer, or OCR for photos) for reading purchase date and price
+  ipcMain.handle('attach:text', async (_e, name) => {
+    const p = safeAttachmentPath(name);
+    if (!p || !fs.existsSync(p)) return '';
+    try {
+      if (/\.pdf$/i.test(p)) return pdfText(fs.readFileSync(p));
+      return await ocrImage(p);
+    } catch (err) {
+      console.error('Receipt text failed:', err);
+      return '';
+    }
+  });
   ipcMain.handle('attach:open', (_e, name) => {
     const p = safeAttachmentPath(name);
     if (p && fs.existsSync(p)) shell.openPath(p);
@@ -312,6 +349,11 @@ function registerIpc() {
     fs.writeFileSync(res.filePath, pdf);
     shell.showItemInFolder(res.filePath);
     return true;
+  });
+
+  ipcMain.handle('theme:set', (_e, mode) => {
+    nativeTheme.themeSource = ['light', 'dark'].includes(mode) ? mode : 'system';
+    return nativeTheme.themeSource;
   });
 
   ipcMain.handle('report:pdf', async (_e, { html, name }) => {
@@ -454,11 +496,9 @@ function registerIpc() {
     if (buf.length > 6 * 1024 * 1024) throw new Error('Die Seite ist zu groß.');
     return { html: buf.toString('utf8'), url: res.url || url };
   }));
-  ipcMain.handle('commons:search', wrap((q) => commonsSearch(fetchImpl, String(q || '').slice(0, 120))));
-  ipcMain.handle('wiki:image', wrap((names) => wikipediaImage(fetchImpl, Array.isArray(names) ? names.slice(0, 4) : [])));
 
   ipcMain.handle('cover:fromUrl', wrap(async (url, opts) => {
-    if (typeof url !== 'string' || !/^https:\/\/(images\.igdb\.com|upload\.wikimedia\.org|image\.api\.playstation\.com|psnobj\.prod\.dl\.playstation\.net|store-images\.s-microsoft\.com|images-eds-ssl\.xboxlive\.com)\//.test(url)) throw new Error('Ungültige Bildadresse');
+    if (typeof url !== 'string' || !/^https:\/\/(images\.igdb\.com|image\.api\.playstation\.com|psnobj\.prod\.dl\.playstation\.net|store-images\.s-microsoft\.com|images-eds-ssl\.xboxlive\.com)\//.test(url)) throw new Error('Ungültige Bildadresse');
     const res = await fetchImpl(url, { headers: { 'User-Agent': 'Spielregal/0.3' } });
     if (!res.ok) throw new Error('Cover konnte nicht geladen werden (' + res.status + ')');
     const buf = Buffer.from(await res.arrayBuffer());
@@ -473,6 +513,11 @@ function registerIpc() {
 app.setName('Spielregal');
 
 app.whenReady().then(() => {
+  // Apply the saved light/dark choice before the window paints
+  try {
+    const mode = ((loadDb() || {}).settings || {}).theme;
+    if (mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode;
+  } catch (_) { /* first start */ }
   app.setAboutPanelOptions({
     applicationName: 'Spielregal',
     applicationVersion: app.getVersion(),

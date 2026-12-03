@@ -2,7 +2,7 @@
 
 A desktop app for managing a video game collection – games, consoles, accessories and collectibles – for macOS and Windows. The interface is in German.
 
-![Version](https://img.shields.io/badge/version-0.9.0-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
+![Version](https://img.shields.io/badge/version-0.10.0-5b5bd6) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-444)
 
 ## Download
 
@@ -31,12 +31,14 @@ Requires macOS 13 (Ventura) or newer, or Windows 10/11 (64-bit).
 - Duplicate warning, console profile and battery reminders
 - Statistics, value history chart, trophy wall, year in review and insurance report (PDF)
 - Shelf view, ratings, play timer with diary and play queue
+- Receipts with automatic purchase date and price, report builder (PDF), trophy cabinet
+- Light/dark mode and selectable accent colour, resizable dashboard cards
 
 **Data & integrations**
 - Game and console data from IGDB (cover, release date, publisher, genre, age rating)
 - PlayStation and Xbox: trophies/achievements, playtime and last played, matched automatically
 - Value estimation via eBay.de with adjustable search, preview and value history
-- Console photo search (Wikimedia Commons) with uniform, centered product shots
+- Uniform, centered product photos for consoles
 - Import from Notion exports and JSON backups
 
 **Playing & progress**
@@ -64,8 +66,9 @@ npm run dist:win     # build the Windows installer
 ├── main.js              Electron main process (window, menu, storage, IPC)
 ├── preload.js           Secure bridge between main process and UI
 ├── igdb.js              IGDB API client
-├── services.js          PSN, Xbox, eBay and Wikimedia clients
+├── services.js          PSN, Xbox and eBay clients
 ├── imagefit.js          Product photo normalization
+├── pdftext.js           Text extraction from receipt PDFs
 ├── renderer/            User interface (HTML, CSS, JavaScript)
 │   ├── index.html
 │   ├── styles.css
@@ -93,7 +96,7 @@ All collection data is stored locally on your computer (`Spielregal` folder in t
 
 ## Credits
 
-Game data by [IGDB.com](https://www.igdb.com/) · Prices via eBay · Console photos partly from Wikimedia Commons (respective authors and licenses). All trademarks belong to their respective owners.
+Game data by [IGDB.com](https://www.igdb.com/) · Prices via eBay · Text recognition by [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0). All trademarks belong to their respective owners.
 
 ---
 

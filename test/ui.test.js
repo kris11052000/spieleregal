@@ -40,9 +40,15 @@ async function test(name, fn) {
   const base = `http://127.0.0.1:${server.address().port}/renderer/test.html`;
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {});
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+  page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const wait = (ms = 150) => page.waitForTimeout(ms);
+  const setStatusFilter = async (v) => {
+    if (await page.$eval('.filter-pop', (e) => e.hidden)) { await page.click('[data-action="filter-toggle"]'); await page.waitForTimeout(100); }
+    await page.selectOption('[data-pref="statusFilter"]', v);
+    await page.waitForTimeout(150);
+  };
   const ev = (fn, arg) => page.evaluate(fn, arg);
 
   console.log('Spielregal UI tests');
@@ -85,8 +91,9 @@ async function test(name, fn) {
   await test('detail view shows modular panels incl. inventory and files', async () => {
     await ev((id) => App.select('game', id), eldenId); await wait();
     const panels = await page.$$eval('#inspector .mpanel', (e) => e.map((x) => x.dataset.panel));
-    for (const p of ['details', 'inventory', 'status', 'checklist', 'value', 'files', 'label']) assert.ok(panels.includes(p), `panel ${p}`);
+    for (const p of ['details', 'status', 'checklist', 'condition', 'purchase', 'photos', 'loan', 'inventory']) assert.ok(panels.includes(p), `panel ${p}`);
     assert.equal(panels[0], 'details');
+    assert.equal(panels.at(-1), 'inventory', 'inventory is always last');
   });
 
   await test('inventory fields: location, region, variant, completeness', async () => {
@@ -102,11 +109,11 @@ async function test(name, fn) {
     assert.equal(g.region, 'ntsc-u');
     assert.equal(g.variant, 'first');
     assert.equal(g.parts.manual, false);
-    await page.selectOption('[data-pref="statusFilter"]', 'incomplete'); await wait();
+    await setStatusFilter('incomplete');
     assert.equal(await page.$$eval('#content .card', (e) => e.length), 1);
-    await page.selectOption('[data-pref="statusFilter"]', 'loc:Regal Wohnzimmer'); await wait();
+    await setStatusFilter('loc:Regal Wohnzimmer');
     assert.equal(await page.$$eval('#content .card', (e) => e.length), 1);
-    await page.selectOption('[data-pref="statusFilter"]', ''); await wait();
+    await setStatusFilter('');
   });
 
   await test('lending and returning', async () => {
@@ -176,14 +183,21 @@ async function test(name, fn) {
     await page.click('[data-dash="edit"]'); await wait(200);
     await page.click('.dash-card[data-widget="platforms"] [data-dash="remove"]'); await wait();
     await page.click('.dash-add [data-dash="add"][data-id="pick"]'); await wait();
-    await page.click('.dash-card[data-widget="value"] [data-dash="size"][data-size="l"]'); await wait();
+    // resize the value card by dragging its corner: snaps to the 12-column grid
+    const box = await (await page.$('.dash-card[data-widget="value"] .dash-resize')).boundingBox();
+    await page.mouse.move(box.x + 8, box.y + 8); await page.mouse.down();
+    await page.mouse.move(box.x - 400, box.y + 120, { steps: 6 }); await page.mouse.up(); await wait(200);
+    const v = await ev(() => Store.settings.dashboard.find((w) => w.id === 'value'));
+    assert.ok(v.w >= 3 && v.w < 12, `width snapped to grid (${v.w})`);
+    assert.ok(v.h >= 4, `height set (${v.h})`);
     await page.click('[data-dash="edit"]'); await wait();
     await page.reload(); await wait(400);
-    await ev(() => App.command('view:overview')); await wait(200);
-    const ids = await page.$$eval('.dash-card[data-widget]', (e) => e.map((x) => x.dataset.widget + ':' + [...x.classList].find((c) => c.startsWith('sz-'))));
+    await ev(() => App.command('view:overview')); await wait(300);
+    const ids = await page.$$eval('.dash-card[data-widget]', (e) => e.map((x) => `${x.dataset.widget}:${x.dataset.w}:${x.dataset.h || 'auto'}`));
     assert.ok(!ids.some((x) => x.startsWith('platforms')));
-    assert.ok(ids.includes('pick:sz-m'));
-    assert.ok(ids.includes('value:sz-l'));
+    assert.ok(ids.includes('pick:6:auto'));
+    assert.ok(ids.includes(`value:${v.w}:${v.h}`));
+    assert.ok(await page.$eval('.dash-card[data-widget="pick"]', (e) => /span \d+/.test(e.style.gridRow)), 'auto height measured');
   });
 
   await test('settings open on every tab incl. info', async () => {
@@ -329,9 +343,9 @@ async function test(name, fn) {
   await test('play queue in the inspector, library filter and dashboard', async () => {
     await page.click('#inspector [data-action="queue-toggle"]'); await wait(200);
     assert.deepEqual(await ev(() => Store.settings.queue), [elden]);
-    await page.selectOption('[data-pref="statusFilter"]', 'queue'); await wait();
+    await setStatusFilter('queue');
     assert.equal(await page.$$eval('#content .card', (e) => e.length), 1);
-    await page.selectOption('[data-pref="statusFilter"]', ''); await wait();
+    await setStatusFilter('');
     await ev(() => App.command('view:overview')); await wait(200);
     assert.ok(await page.$('.dash-card[data-widget="queue"] .q-item'));
   });
@@ -361,13 +375,87 @@ async function test(name, fn) {
     assert.match(await page.$eval('.insights', (e) => e.textContent), /Elden Ring/);
   });
 
-  await test('insurance report contains all physical items', async () => {
-    await page.click('[data-insight="report"]'); await wait(300);
-    const r = await ev(() => window.__report);
+  await test('report builder: insurance preset and custom selection', async () => {
+    await page.click('[data-insight="report"]'); await wait(250);
+    await page.click('.modal [data-preset="insurance"]');
+    await page.click('.modal [data-submit]'); await wait(300);
+    let r = await ev(() => window.__report);
     assert.ok(r && r.html.includes('Versicherungsübersicht'));
     const inv = await ev(() => Store.consoles[0].inventory);
     assert.ok(r.html.includes(inv), 'console inventory number in the report');
-    assert.ok(!r.html.includes('>Digital<'), 'no digital section');
+    assert.ok(!r.html.includes('<h2>Digitale Spiele'), 'no digital section');
+    assert.ok(r.html.includes('Unterschrift'));
+    await ev(() => { Store.games.push(newGame({ title: 'Astro Bot', platform: 'PlayStation 5', format: 'digital', store: 'PlayStation Store' })); Store.save(); });
+    await page.click('[data-insight="report"]'); await wait(250);
+    await page.click('.modal [data-preset="personal"]');
+    await page.uncheck('.modal [name="cols"][value="inventory"]');
+    await page.click('.modal [data-submit]'); await wait(300);
+    r = await ev(() => window.__report);
+    assert.ok(r.html.includes('Wertentwicklung') && r.html.includes('<svg'), 'value chart');
+    assert.ok(r.html.includes('<h2>Digitale Spiele'));
+    assert.ok(!r.html.includes('Inv.-Nr.'), 'column removed');
+    assert.equal(await ev(() => Store.settings.report.preset), 'personal');
+  });
+
+  // ---------- 0.10.0 ----------
+
+  await test('trophy cabinet with platinum, rare trophies and refresh', async () => {
+    await ev(() => {
+      const g = Store.games.find((x) => x.title === 'Elden Ring');
+      g.trophies = { source: 'psn', titleId: 'NPWR22810_00', service: 'trophy2', progress: 100, earned: { platinum: 1, gold: 2, silver: 4, bronze: 30 }, defined: { platinum: 1, gold: 2, silver: 4, bronze: 30 } };
+      Store.save(); App.state.insightTab = 'wall'; App.command('view:insights');
+    }); await wait(250);
+    assert.ok(await page.$('.cab-count'), 'trophy counts');
+    assert.equal(await page.$$eval('.cabinet .pedestal', (e) => e.length), 1);
+    await page.click('[data-insight="cabinet-refresh"]'); await wait(1200);
+    const d = await ev(() => Store.games.find((x) => x.title === 'Elden Ring').trophyDetail);
+    assert.equal(d.platinumAt, '2025-01-10');
+    assert.equal(d.rare[0].rate, 2.1);
+    assert.ok(await page.$('.rare-list .rare'), 'rarest trophies');
+  });
+
+  await test('detail view: condition from parts, custom parts, hide and show panels', async () => {
+    await ev((id) => { App.command('view:library'); App.select('game', id); }, elden); await wait(200);
+    await ev(() => { const g = App.current(); g.condition = 'cib'; g.parts = null; Store.save(); App.renderInspector(); }); await wait();
+    await page.click('#inspector [data-action="part-toggle"][data-part="manual"]'); await wait(200);
+    assert.equal(await ev(() => App.current().condition), 'boxed', 'no manual = OVP');
+    await page.click('#inspector [data-action="part-toggle"][data-part="case"]'); await wait(200);
+    assert.equal(await ev(() => App.current().condition), 'loose');
+    await page.fill('#inspector [data-part-new]', 'Schutzhülle'); await page.keyboard.press('Enter'); await wait(200);
+    assert.equal(await ev(() => App.current().customParts[0].label), 'Schutzhülle');
+    await page.click('#inspector [data-panel="photos"] [data-action="panel-hide"]'); await wait(200);
+    assert.equal(await page.$('#inspector [data-panel="photos"]'), null, 'photos hidden');
+    await page.click('#inspector .hidden-panels [data-action="panel-show"][data-panel-id="photos"]'); await wait(200);
+    assert.ok(await page.$('#inspector [data-panel="photos"]'), 'photos shown again');
+    const facts = await page.$eval('#inspector [data-panel="details"]', (e) => e.textContent);
+    assert.ok(!/Inventar-Nr\./.test(facts), 'inventory number not in details');
+  });
+
+  await test('receipt fills in purchase date and price', async () => {
+    await ev(() => { const g = App.current(); g.purchaseDate = ''; g.price = null; Store.save(); App.renderInspector(); }); await wait();
+    await page.click('#inspector [data-action="att-add"][data-att-kind="receipt"]'); await wait(400);
+    const g = await ev(() => App.current());
+    assert.equal(g.purchaseDate, '2025-03-14');
+    assert.equal(g.price, 49.99);
+  });
+
+  await test('accent colour and theme are saved', async () => {
+    await ev(() => openSettings('general')); await wait(250);
+    await page.click('.modal [data-accent="#2f9e55"]'); await wait();
+    await page.click('.modal [data-theme-set="dark"]'); await wait();
+    assert.equal(await ev(() => Store.settings.accent), '#2f9e55');
+    assert.equal(await ev(() => Store.settings.theme), 'dark');
+    assert.match(await ev(() => document.getElementById('theme-accent').textContent), /#2f9e55/);
+    await ev(() => closeModal('cancel')); await wait();
+    await ev(() => Theme.set({ accent: '#5b62ea', theme: 'system' }));
+  });
+
+  await test('consoles: manufacturer groups can be reordered', async () => {
+    await ev(() => App.command('view:consoles')); await wait(200);
+    const before = await page.$$eval('.brand-group', (e) => e.map((x) => x.dataset.brand));
+    await page.dragAndDrop(`.brand-group[data-brand="${before.at(-1)}"] > .group-head`, `.brand-group[data-brand="${before[0]}"] > .group-head`); await wait(250);
+    const after = await page.$$eval('.brand-group', (e) => e.map((x) => x.dataset.brand));
+    assert.equal(after[0], before.at(-1));
   });
 
   await test('no uncaught errors in the page', async () => {

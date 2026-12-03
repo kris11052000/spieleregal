@@ -56,3 +56,29 @@ jobs:
       # Starts the real Electron app (empty profile) and checks that the UI loads without errors
       - name: Electron smoke test
         run: xvfb-run -a npm run test:smoke
+
+  # Starts the real app on macOS and Windows as well (also checks the on-device text recognition used for receipts)
+  smoke:
+    name: Smoke test (${{ matrix.os }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install dependencies
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            npm install --no-audit --no-fund && exit 0
+            echo "npm install failed (attempt $i), retrying in 20 s …"; sleep 20
+          done
+          exit 1
+      - name: Electron smoke test
+        run: npm run test:smoke

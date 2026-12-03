@@ -94,7 +94,6 @@ function coverFieldMarkup(state, landscape = false, { product = false } = {}) {
       <b>${product ? 'Foto' : 'Cover'}</b>
       <p>Bild hierher ziehen, auswählen oder mit ${window.api.platform === 'darwin' ? '⌘' : 'Strg+'}V einfügen.</p>
       <div class="inline" style="flex-wrap:wrap">
-        ${product ? `<button type="button" class="btn small primary" data-cover="search">${icon('search')}Foto suchen …</button>` : ''}
         <button type="button" class="btn small" data-cover="choose">Auswählen …</button>
         ${product ? `<button type="button" class="btn small" data-cover="fit" ${state.cover ? '' : 'hidden'} title="Rand entfernen und mittig auf Weiß setzen">Zentrieren</button>` : ''}
         <button type="button" class="btn small danger" data-cover="remove" ${state.cover ? '' : 'hidden'}>Entfernen</button>
@@ -102,11 +101,7 @@ function coverFieldMarkup(state, landscape = false, { product = false } = {}) {
       ${product ? `<label class="toggle" style="margin-top:8px"><input type="checkbox" data-cover-product ${Store.settings.productPhotos === false ? '' : 'checked'}><span>Neue Fotos einheitlich zentrieren (weißer Hintergrund)</span></label>` : ''}
     </div>
   </div>
-  ${product ? `<div class="photo-search" data-photo-search hidden>
-    <div class="inline"><input class="input" data-photo-q placeholder="z. B. Game Boy Color Teal" spellcheck="false"><button type="button" class="btn" data-photo-go>Suchen</button></div>
-    <p class="muted small" style="margin:6px 0 0">Fotos von Wikimedia Commons – meist freigestellte Studiofotos. Farbe oder Edition mit in die Suche schreiben, z. B. „Wii U black“ oder „Xbox 360 S“.</p>
-    <div class="photo-grid" data-photo-grid></div>
-  </div>` : ''}`;
+`;
 }
 
 /** Verwaltet Cover-Auswahl im Dialog; räumt bei Abbruch neu angelegte Dateien wieder weg */
@@ -146,46 +141,6 @@ function mountCoverField(root, state) {
   root.querySelector('[data-cover="choose"]').onclick = async () => set(await window.api.chooseCover(opts()));
   removeBtn.onclick = () => { state.cover = ''; refreshAll(); };
   if (fitBtn) fitBtn.onclick = async () => { if (state.cover) set(await window.api.coverProduct(state.cover)); };
-
-  // Fotosuche (Wikimedia Commons)
-  const panel = root.querySelector('[data-photo-search]');
-  const searchBtn = root.querySelector('[data-cover="search"]');
-  if (panel && searchBtn) {
-    const q = panel.querySelector('[data-photo-q]');
-    const grid = panel.querySelector('[data-photo-grid]');
-    const run = async () => {
-      const query = q.value.trim();
-      if (!query) return;
-      grid.innerHTML = '<div class="muted small" style="padding:14px 0"><span class="spinner"></span>Suche …</div>';
-      try {
-        const res = await Online.call('commonsSearch', query);
-        grid.innerHTML = res.length
-          ? res.map((r, i) => `<button type="button" class="photo-hit" data-photo="${i}" title="${h(r.title)} (${r.width}×${r.height})"><img src="${h(r.thumb)}" alt="" loading="lazy"><span>${h(r.title)}</span></button>`).join('')
-          : '<div class="muted small" style="padding:14px 0">Nichts gefunden. Probier es mit weniger oder englischen Begriffen, z. B. „GameCube console“.</div>';
-        grid.onclick = async (e) => {
-          const b = e.target.closest('[data-photo]');
-          if (!b) return;
-          const hit = res[Number(b.dataset.photo)];
-          for (const x of grid.querySelectorAll('.photo-hit')) x.classList.toggle('on', x === b);
-          box.classList.add('loading');
-          try { set(await Online.cover(hit.url, opts())); } catch (err) { toast(err.message || 'Foto konnte nicht geladen werden'); }
-          finally { box.classList.remove('loading'); }
-        };
-      } catch (err) {
-        grid.innerHTML = `<div class="bad small" style="padding:14px 0">${h(err.message)}</div>`;
-      }
-    };
-    searchBtn.onclick = () => {
-      panel.hidden = !panel.hidden;
-      if (!panel.hidden) {
-        if (!q.value) q.value = [state.title(), root.querySelector('[name="edition"]')?.value || ''].filter(Boolean).join(' ').trim();
-        q.focus();
-        if (q.value && !grid.children.length) run();
-      }
-    };
-    panel.querySelector('[data-photo-go]').onclick = run;
-    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); run(); } });
-  }
 
   box.ondragover = (e) => { e.preventDefault(); box.classList.add('drag'); };
   box.ondragleave = () => box.classList.remove('drag');
@@ -470,12 +425,8 @@ function openConsoleEditor(existing) {
           c.summary = v.summary || r.summary || c.summary || '';
           validate();
           refreshCover();
-          hintEl.innerHTML = '<span class="spinner"></span>Suche Produktfoto …';
-          // Produktfoto von Wikipedia, sonst Logo von IGDB
-          let photo = '';
-          try { photo = await Online.call('wikiImage', [v.name, r.name].filter(Boolean)); } catch (_) { /* egal */ }
-          const got = await applyOnlineCover(coverField, photo || v.logoUrl || r.logoUrl);
-          const bits = [got ? (photo ? 'Foto von Wikipedia' : 'Logo als Bild') : '', c.year ? 'Erscheinungsjahr ' + c.year : ''].filter(Boolean);
+          const got = await applyOnlineCover(coverField, v.logoUrl || r.logoUrl);
+          const bits = [got ? 'Logo als Bild – eigenes Foto per Drag & Drop' : '', c.year ? 'Erscheinungsjahr ' + c.year : ''].filter(Boolean);
           hintEl.innerHTML = `${icon('check')} Übernommen${bits.length ? ' – ' + bits.join(', ') : ''}. Modell-Nr. und Seriennummer bitte selbst ergänzen.`;
         }
       });
@@ -663,7 +614,7 @@ async function openSettings(tab = 'general') {
   const statusLine = (ok, text) => `<span class="${ok ? 'ok' : 'muted'}" style="font-size:12px">${ok ? '✓ ' : ''}${h(text)}</span>`;
 
   const panes = {
-    general: `
+    general: `${Theme.settingsMarkup()}
       <fieldset class="fs"><legend>Inventarnummern</legend><div class="fields three">
         ${field('Präfix Spiele', input('prefixGame', s.prefixGame, { cls: 'mono' }))}
         ${field('Präfix Konsolen', input('prefixConsole', s.prefixConsole, { cls: 'mono' }))}
@@ -675,8 +626,8 @@ async function openSettings(tab = 'general') {
         ${field('Standard-Erinnerung für neue Konsolen', select('defaultInterval', { 0: 'Keine', 3: 'Alle 3 Monate', 6: 'Alle 6 Monate', 12: 'Jährlich' }, s.defaultInterval), { full: true })}
       </div></fieldset>
       <fieldset class="fs" style="margin:14px 0 0"><legend>Detailansicht</legend>
-        <p class="muted" style="font-size:12px;margin:0 0 10px">Bereiche lassen sich in der Detailansicht am Griff ziehen und per Klick auf die Überschrift einklappen.</p>
-        <button class="btn" data-act="panels-reset">${icon('refresh')}Reihenfolge zurücksetzen</button>
+        <p class="muted" style="font-size:12px;margin:0 0 10px">Bereiche lassen sich in der Detailansicht am Griff ziehen, einklappen und über das Auge ausblenden.</p>
+        <button class="btn" data-act="panels-reset">${icon('refresh')}Reihenfolge und ausgeblendete Bereiche zurücksetzen</button>
       </fieldset>
       <fieldset class="fs" style="margin:14px 0 0"><legend>Konsolenfotos</legend>
         <p class="muted" style="font-size:12px;margin:0 0 10px">Entfernt bei allen Konsolenfotos den Rand und setzt die Konsole mittig auf eine weiße Fläche – damit alle Karten einheitlich aussehen.</p>
@@ -787,7 +738,7 @@ async function openSettings(tab = 'general') {
           <dt>System</dt><dd>${h({ darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[info.platform] || info.platform || '')}</dd>
         </dl>
         <p class="about-copy">© ${new Date().getFullYear()} Kristian Steinbeck. Alle Rechte vorbehalten.</p>
-        <p class="muted small" style="margin:12px 0 0">Spieldaten von IGDB.com · Preise von eBay · Konsolenfotos teils von Wikimedia Commons (jeweilige Urheber und Lizenzen). Alle Marken gehören ihren jeweiligen Inhabern.</p>
+        <p class="muted small" style="margin:12px 0 0">Spieldaten von IGDB.com · Preise von eBay · Texterkennung mit Tesseract.js (Apache-2.0). Alle Marken gehören ihren jeweiligen Inhabern.</p>
       </div>`
   };
 

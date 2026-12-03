@@ -2,7 +2,29 @@
 
 All notable changes to Spielregal. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.9.0 – 2026-12-01
+## 0.10.0 – 2026-12-04
+### Added
+- Receipts: purchase date and price are read from receipts (PDF text, or local text recognition for photos) and filled in when still empty. The German text recognition model (about 2 MB) is downloaded once on first use
+- Appearance: light, dark or system theme and a freely selectable accent colour (Settings → General)
+- Dashboard grid: resize cards by dragging the corner, snapping to a 12-column grid with a minimum size; gaps fill automatically
+- Report builder: choose the contents (summary, value chart, statistics, physical and digital games, consoles, accessories, photos, signature line) and columns, with presets for insurance, personal use and inventory list
+- Trophy cabinet: trophy totals, platinum and 100 % shelf with dates, rarest trophies, almost finished games and milestones
+- Detail view: hide panels you don't need and show them again
+- Custom parts in the completeness list
+
+### Changed
+- Detail view reorganized: Details (incl. region, edition, variant) · play status · condition & completeness · purchase & value incl. receipts · photos · lending · inventory with storage location and label always last
+- Condition is derived from the checked parts (all = CIB, without manual = OVP, only game/device = loose); sealed and damaged can be set manually
+- Library toolbar: status and format filters moved into one "Filter" button; sort and grouping are labelled
+- Consoles: visible separation between manufacturers, manufacturer order can be changed by dragging
+- Shelf view: platform labels on the spines are no longer cut off
+- Each installer build now starts the packaged app once before it is published
+- New wrench icon for maintenance
+
+### Removed
+- Console photo search via Wikimedia Commons and automatic Wikipedia photos (unreliable)
+
+
 ### Added
 - New "Auswertung" section with four tabs:
   - Statistics: games, completion rate, playtime, average rating, spending; by platform, genre, release period, purchase year, status, publisher, most played and ratings

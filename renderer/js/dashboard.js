@@ -1,6 +1,9 @@
 /* Übersicht als frei anpassbares Dashboard: Karten verschieben, Größe ändern, entfernen, hinzufügen */
 
 const DASH_SIZES = { s: ['S', 'Klein (⅓)'], m: ['M', 'Mittel (½)'], l: ['L', 'Groß (⅔)'], xl: ['XL', 'Volle Breite'] };
+// Snap grid: 12 columns, rows of 8 px + 16 px gap (24 px steps); minimum card size 3 columns × 6 rows
+const DASH_GRID = { cols: 12, row: 8, gap: 16, minW: 3, minH: 6, maxH: 160 };
+const SIZE_COLS = { s: 4, m: 6, l: 8, xl: 12 };
 
 const DASH_DEFAULT = [
   { id: 'stats', size: 'xl' },
@@ -22,12 +25,29 @@ const Dashboard = {
   layout() {
     const saved = Store.settings.dashboard;
     const list = Array.isArray(saved) ? saved : DASH_DEFAULT;
-    return list.filter((w) => this.widgets[w.id] && DASH_SIZES[w.size]);
+    return list.filter((w) => this.widgets[w.id]).map((w) => ({
+      id: w.id,
+      w: Math.min(DASH_GRID.cols, Math.max(DASH_GRID.minW, Number(w.w) || SIZE_COLS[w.size] || 6)),
+      h: w.h ? Math.min(DASH_GRID.maxH, Math.max(DASH_GRID.minH, Number(w.h))) : null
+    }));
   },
 
   setLayout(list) {
-    Store.settings.dashboard = list.map(({ id, size }) => ({ id, size }));
+    Store.settings.dashboard = list.map(({ id, w, h }) => (h ? { id, w, h } : { id, w }));
     Store.save();
+  },
+
+  /** Cards without a fixed height get one that fits their content */
+  measure() {
+    const g = DASH_GRID;
+    for (const card of $$('.dash-card.auto-h')) {
+      const body = card.querySelector('.dash-body');
+      const inner = body && (body.firstElementChild || body);
+      const tools = card.querySelector('.dash-tools');
+      const natural = (inner ? inner.scrollHeight : card.scrollHeight) + (tools ? tools.offsetHeight + 8 : 0);
+      const rows = Math.max(g.minH, Math.ceil((natural + g.gap) / (g.row + g.gap)));
+      card.style.gridRow = `span ${card.classList.contains('dash-add') ? Math.ceil((card.scrollHeight + g.gap) / (g.row + g.gap)) : rows}`;
+    }
   },
 
   get editing() { return !!App.state.dashEdit; },
@@ -40,18 +60,20 @@ const Dashboard = {
       const def = this.widgets[w.id];
       let inner;
       try { inner = def.render(ctx, w); } catch (err) { inner = `<div class="muted">Karte konnte nicht geladen werden.</div>`; }
-      return `<section class="dash-card sz-${w.size} ${edit ? 'editing' : ''}" data-widget="${w.id}" ${edit ? 'draggable="true"' : ''}>
+      return `<section class="dash-card ${w.h ? '' : 'auto-h'} ${w.w <= 4 ? 'narrow' : ''} ${edit ? 'editing' : ''}" data-widget="${w.id}" data-w="${w.w}" ${w.h ? `data-h="${w.h}"` : ''}
+          style="grid-column: span ${w.w};${w.h ? ` grid-row: span ${w.h};` : ''}" ${edit ? 'draggable="true"' : ''}>
         ${edit ? `<div class="dash-tools">
           <span class="dash-grip" title="Ziehen zum Verschieben">${icon('grip')}</span>
           <b>${h(def.title)}</b>
-          <span class="dash-sizes">${Object.entries(DASH_SIZES).map(([k, [l, t]]) => `<button class="${w.size === k ? 'on' : ''}" data-dash="size" data-size="${k}" title="${t}">${l}</button>`).join('')}</span>
+          ${w.h ? `<button class="btn ghost small" data-dash="autoh" title="Höhe wieder an den Inhalt anpassen">Höhe auto</button>` : ''}
           <button class="icon-btn" data-dash="remove" title="Karte entfernen">${icon('close')}</button>
         </div>` : ''}
         <div class="dash-body">${inner}</div>
+        ${edit ? '<span class="dash-resize" title="Ziehen, um die Größe zu ändern (rastet ein)"></span><span class="dash-size-hint"></span>' : ''}
       </section>`;
     }).join('');
     const hidden = Object.values(this.widgets).filter((w) => !layout.some((x) => x.id === w.id));
-    const adder = edit ? `<section class="dash-card sz-xl dash-add">
+    const adder = edit ? `<section class="dash-card dash-add auto-h" style="grid-column: span 12">
       <div class="dash-add-head"><b>Karten hinzufügen</b><button class="btn ghost small" data-dash="reset">${icon('refresh')}Standard wiederherstellen</button></div>
       ${hidden.length ? `<div class="dash-add-list">${hidden.map((w) => `<button class="btn small" data-dash="add" data-id="${w.id}">${icon('plus')}${h(w.title)}</button>`).join('')}</div>`
         : '<div class="muted small">Alle Karten sind schon auf der Übersicht.</div>'}
@@ -95,18 +117,56 @@ const Dashboard = {
     if (act === 'reroll') { App.state.dashPrev = App.state.dashPick; App.state.dashPick = null; App.renderContent(); return; }
     const card = b.closest('[data-widget]');
     let list = this.layout().map((w) => ({ ...w }));
-    if (act === 'size' && card) {
+    if (act === 'autoh' && card) {
       const w = list.find((x) => x.id === card.dataset.widget);
-      if (w) w.size = b.dataset.size;
+      if (w) w.h = null;
     } else if (act === 'remove' && card) {
       list = list.filter((x) => x.id !== card.dataset.widget);
     } else if (act === 'add') {
-      list.push({ id: b.dataset.id, size: this.widgets[b.dataset.id].defaultSize });
+      list.push({ id: b.dataset.id, w: SIZE_COLS[this.widgets[b.dataset.id].defaultSize] || 6, h: null });
     } else if (act === 'reset') {
-      list = DASH_DEFAULT.map((w) => ({ ...w }));
+      list = DASH_DEFAULT.map((w) => ({ id: w.id, w: SIZE_COLS[w.size] || 6, h: null }));
     } else return;
     this.setLayout(list);
     App.renderContent();
+  },
+
+  bindResize(root) {
+    const g = DASH_GRID;
+    root.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest && e.target.closest('.dash-resize');
+      if (!handle) return;
+      e.preventDefault();
+      const card = handle.closest('.dash-card');
+      const grid = card.parentElement;
+      const start = { x: e.clientX, y: e.clientY, w: card.offsetWidth, h: card.offsetHeight };
+      const colW = (grid.clientWidth - g.gap * (g.cols - 1)) / g.cols;
+      const hint = card.querySelector('.dash-size-hint');
+      let size = { w: Number(card.dataset.w), h: Number(card.dataset.h) || Math.round((start.h + g.gap) / (g.row + g.gap)) };
+      card.classList.add('resizing');
+      handle.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const w = Math.min(g.cols, Math.max(g.minW, Math.round((start.w + ev.clientX - start.x + g.gap) / (colW + g.gap))));
+        const h = Math.min(g.maxH, Math.max(g.minH, Math.round((start.h + ev.clientY - start.y + g.gap) / (g.row + g.gap))));
+        if (w === size.w && h === size.h && card.style.gridRow) return;
+        size = { w, h };
+        card.style.gridColumn = `span ${w}`;
+        card.style.gridRow = `span ${h}`;
+        card.classList.remove('auto-h');
+        if (hint) hint.textContent = `${Math.round((w / g.cols) * 100)} % breit`;
+      };
+      const up = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+        card.classList.remove('resizing');
+        const list = this.layout();
+        const item = list.find((x) => x.id === card.dataset.widget);
+        if (item) { item.w = size.w; item.h = size.h; this.setLayout(list); }
+        App.renderContent();
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+    });
   },
 
   bindDrag(root) {
@@ -262,10 +322,11 @@ Dashboard.register('pick', 'Was spiele ich als Nächstes?', 'dice', (c) => {
 
 // ---------- Einhängen ----------
 
-Views.overview = () => Dashboard.render();
+Views.overview = () => { requestAnimationFrame(() => Dashboard.measure()); return Dashboard.render(); };
 
 (function hookDashboard() {
   document.addEventListener('click', (e) => Dashboard.onClick(e));
   const content = document.getElementById('content');
-  if (content) Dashboard.bindDrag(content);
+  if (content) { Dashboard.bindDrag(content); Dashboard.bindResize(content); }
+  window.addEventListener('resize', debounce(() => { if (App.state.view === 'overview') Dashboard.measure(); }, 120));
 })();

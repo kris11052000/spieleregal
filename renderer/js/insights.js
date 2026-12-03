@@ -1,6 +1,6 @@
 /* "Auswertung": statistics, value history chart, trophy wall, year in review and the insurance report (PDF) */
 
-const INSIGHT_TABS = { stats: 'Statistik', value: 'Wertverlauf', wall: 'Trophäenwand', year: 'Jahresrückblick' };
+const INSIGHT_TABS = { stats: 'Statistik', value: 'Wertverlauf', wall: 'Trophäenvitrine', year: 'Jahresrückblick' };
 
 const Insights = {
   // ---------- Data helpers ----------
@@ -186,23 +186,104 @@ const Insights = {
       </div>`;
   },
 
-  wall() {
-    const games = Store.games;
-    const plat = games.filter((g) => g.trophies && g.trophies.earned && g.trophies.earned.platinum);
-    const full = games.filter((g) => !plat.includes(g) && g.trophies && Math.round(g.trophies.progress) >= 100);
-    const done = games.filter((g) => !plat.includes(g) && !full.includes(g) && g.status === 'completed');
-    const tile = (g, badge, cls) => `<div class="wall-item ${cls}" data-item="game" data-id="${g.id}" data-goto="library">
-      <div class="cover">${coverInner(g.cover, g.title, g.platform)}<span class="wall-badge">${badge}</span></div>
-      <div class="t">${h(g.title)}</div><div class="muted small">${h(shortPlatform(g.platform || ''))}${g.completedAt ? ' · ' + fmt.date(g.completedAt) : ''}</div></div>`;
-    const section = (title, list, badge, cls) => list.length ? `<div class="sec-head"><h2>${title}</h2><span class="muted small">${list.length}</span></div>
-      <div class="wall">${list.map((g) => tile(g, badge, cls)).join('')}</div>` : '';
-    if (!plat.length && !full.length && !done.length) {
-      return emptyState('star', 'Die Wand ist noch leer', 'Platin-Trophäen, 100-%-Erfolge und durchgespielte Spiele erscheinen hier – verbinde PlayStation oder Xbox in den Einstellungen, damit Trophäen automatisch kommen.');
+  // ---------- Trophy cabinet ----------
+
+  CUPS: { platinum: ['#8fb3dc', 'Platin'], gold: ['#e3b341', 'Gold'], silver: ['#b3b8c2', 'Silber'], bronze: ['#c27c4e', 'Bronze'] },
+
+  cup(kind, size = 22) {
+    const c = (this.CUPS[kind] || this.CUPS.bronze)[0];
+    return `<svg class="cup" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5.5a5 5 0 0 1-10 0V3z" fill="${c}"/><path d="M7 5H4.5a3 3 0 0 0 3 4.2M17 5h2.5a3 3 0 0 1-3 4.2" fill="none" stroke="${c}" stroke-width="1.6"/><path d="M11 13.4h2V17h-2z" fill="${c}"/><path d="M8 20.5h8v-2.2a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1z" fill="${c}"/><path d="M9 4.5v4" stroke="#fff" stroke-opacity=".45" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+  },
+
+  linkedGames() { return Store.games.filter((g) => g.trophies && g.trophies.earned); },
+
+  async refreshCabinet(btn) {
+    const list = this.linkedGames().filter((g) => g.trophies.titleId && Object.values(g.trophies.earned).some((v) => v > 0));
+    if (!list.length) return toast('Keine verknüpften Spiele mit Trophäen gefunden.');
+    let n = 0, failed = 0;
+    for (const g of list) {
+      n++;
+      if (btn) btn.innerHTML = `<span class="spinner"></span>${n} / ${list.length}`;
+      try {
+        const t = g.trophies;
+        const all = t.source === 'xbox' ? await Online.call('xboxTrophies', t.titleId) : await Online.call('psnTrophies', t.titleId, t.service);
+        const earned = all.filter((x) => x.done);
+        const dates = earned.map((x) => String(x.earnedAt || '').slice(0, 10)).filter(Boolean).sort();
+        const plat = earned.find((x) => x.kind === 'platinum');
+        g.trophyDetail = {
+          fetchedAt: new Date().toISOString(),
+          platinumAt: plat && plat.earnedAt ? plat.earnedAt.slice(0, 10) : '',
+          completeAt: Math.round(t.progress) >= 100 ? (dates.at(-1) || '') : '',
+          firstAt: dates[0] || '', lastAt: dates.at(-1) || '',
+          missing: all.length - earned.length,
+          rare: earned.filter((x) => x.rate != null).sort((a, b) => a.rate - b.rate).slice(0, 3).map((x) => ({ name: x.name, kind: x.kind, rate: x.rate }))
+        };
+      } catch (_) { failed++; }
+      await new Promise((r) => setTimeout(r, 200));
     }
-    return `<div class="tiles">
-        ${this.tile(plat.length, 'Platin-Trophäen')}${this.tile(full.length, '100 % Erfolge')}${this.tile(done.length + plat.length + full.length, 'durchgespielt gesamt')}
+    Store.save();
+    App.renderContent();
+    toast(failed ? `${list.length - failed} Spiele aktualisiert, ${failed} fehlgeschlagen` : `Vitrine aktualisiert (${list.length} Spiele)`);
+  },
+
+  wall() {
+    const linked = this.linkedGames();
+    const psn = linked.filter((g) => g.trophies.source !== 'xbox');
+    const xbox = linked.filter((g) => g.trophies.source === 'xbox');
+    const sum = (k) => psn.reduce((s, g) => s + (Number(g.trophies.earned[k]) || 0), 0);
+    const gs = xbox.reduce((s, g) => s + (Number(g.trophies.earned.gamerscore) || 0), 0);
+    const plats = psn.filter((g) => g.trophies.earned.platinum)
+      .map((g) => ({ g, date: (g.trophyDetail && g.trophyDetail.platinumAt) || g.completedAt || '' }))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const xboxFull = xbox.filter((g) => Math.round(g.trophies.progress) >= 100)
+      .map((g) => ({ g, date: (g.trophyDetail && g.trophyDetail.completeAt) || g.completedAt || '' }));
+    const almost = linked.filter((g) => g.trophies.progress >= 80 && g.trophies.progress < 100).sort((a, b) => b.trophies.progress - a.trophies.progress);
+    const rare = linked.flatMap((g) => ((g.trophyDetail && g.trophyDetail.rare) || []).map((r) => ({ ...r, g }))).sort((a, b) => a.rate - b.rate).slice(0, 6);
+    const done = Store.games.filter((g) => g.status === 'completed' && !(g.trophies && (g.trophies.earned.platinum || g.trophies.progress >= 100)));
+    const fetched = linked.some((g) => g.trophyDetail);
+    if (!linked.length && !done.length) {
+      return emptyState('trophy', 'Die Vitrine ist noch leer', 'Verbinde PlayStation oder Xbox in den Einstellungen – Trophäen, Platin und seltene Erfolge erscheinen dann hier. Durchgespielte Spiele stehen hier auch ohne Konto.');
+    }
+    // milestones from dated platinums (oldest first)
+    const dated = plats.filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date));
+    const miles = [];
+    dated.forEach((p, i) => {
+      const n = i + 1;
+      if (n === 1) miles.push([p.date, 'Erstes Platin', p.g]);
+      else if (n % 5 === 0) miles.push([p.date, `${n}. Platin`, p.g]);
+      if (i > 0 && p.date.slice(0, 4) !== dated[i - 1].date.slice(0, 4)) miles.push([p.date, `Erstes Platin ${p.date.slice(0, 4)}`, p.g]);
+    });
+    const pedestal = ({ g, date }, kind) => `<div class="pedestal" data-item="game" data-id="${g.id}" data-goto="library" title="${h(g.title)}">
+        <div class="cup-wrap">${this.cup(kind, 46)}</div>
+        <div class="ped-cover">${coverInner(g.cover, g.title, '')}</div>
+        <div class="t">${h(g.title)}</div><div class="muted small">${date ? fmt.date(date) : h(shortPlatform(g.platform || ''))}</div>
+      </div>`;
+    return `<div class="cab-head">
+        <div class="cab-counts">
+          ${psn.length ? ['platinum', 'gold', 'silver', 'bronze'].map((k) => `<div class="cab-count">${this.cup(k, 30)}<b>${fmt.num(sum(k))}</b><span>${this.CUPS[k][1]}</span></div>`).join('') : ''}
+          ${xbox.length ? `<div class="cab-count"><span class="gs">G</span><b>${fmt.num(gs)}</b><span>Gamerscore</span></div>` : ''}
+        </div>
+        ${linked.length ? `<button class="btn" data-insight="cabinet-refresh" title="Lädt Datum und Seltenheit deiner Trophäen (dauert pro Spiel einen Moment)">${icon('refresh')}${fetched ? 'Vitrine aktualisieren' : 'Daten & Seltenheit laden'}</button>` : ''}
       </div>
-      ${section('Platin', plat, '🏆 Platin', 'platinum')}${section('100 % Erfolge', full, '100 %', 'full')}${section('Durchgespielt', done, '✓', 'done')}`;
+      ${plats.length || xboxFull.length ? `<div class="sec-head"><h2>Platin & 100 %</h2><span class="muted small">${plats.length + xboxFull.length}</span></div>
+        <div class="cabinet"><div class="cab-row">${plats.map((p) => pedestal(p, 'platinum')).join('')}${xboxFull.map((p) => pedestal(p, 'gold')).join('')}</div><div class="shelf-board"></div></div>` : ''}
+      <div class="ins-grid two-col">
+        ${rare.length ? this.panel('Deine seltensten Trophäen', 'sparkle', `<div class="rare-list">${rare.map((r) => `<div class="rare" data-item="game" data-id="${r.g.id}" data-goto="library">${this.cup(r.kind === 'platinum' || r.kind === 'gold' || r.kind === 'silver' ? r.kind : 'bronze', 24)}
+            <div><b>${h(r.name)}</b><small>${h(r.g.title)}</small></div><span class="rate">${fmt.num(r.rate)} %</span></div>`).join('')}</div>
+            <p class="muted small" style="margin:8px 0 0">Anteil aller Spieler, die diese Trophäe haben.</p>`)
+          : linked.length ? this.panel('Deine seltensten Trophäen', 'sparkle', '<div class="muted small">Klicke oben auf „Daten & Seltenheit laden“, um zu sehen, welche Trophäen kaum jemand hat.</div>') : ''}
+        ${this.panel('Fast geschafft', 'target', almost.length ? `<div class="almost">${almost.slice(0, 8).map((g) => {
+            const t = g.trophies;
+            const left = g.trophyDetail ? g.trophyDetail.missing : null;
+            return `<div class="al" data-item="game" data-id="${g.id}" data-goto="library"><div class="t">${h(g.title)}</div>
+              <div class="prog" style="--c:var(--accent)"><div class="bar"><i style="width:${t.progress}%"></i></div><span class="pc">${Math.round(t.progress)} %</span></div>
+              ${left != null ? `<small class="muted">noch ${left} ${t.source === 'xbox' ? 'Erfolg' + (left === 1 ? '' : 'e') : 'Trophäe' + (left === 1 ? '' : 'n')}</small>` : ''}</div>`;
+          }).join('')}</div>` : '<div class="muted small">Kein Spiel zwischen 80 und 99 %. Mit „Auf die Spielliste“ planst du deine nächste Jagd.</div>')}
+        ${miles.length ? this.panel('Meilensteine', 'flag', `<div class="miles">${miles.reverse().map(([d, l, g]) => `<div class="mile" data-item="game" data-id="${g.id}" data-goto="library"><span class="dot"></span><div><b>${h(l)}</b><small>${h(g.title)} · ${fmt.date(d)}</small></div></div>`).join('')}</div>`) : ''}
+      </div>
+      ${done.length ? `<div class="sec-head"><h2>Durchgespielt</h2><span class="muted small">${done.length}</span></div>
+        <div class="wall">${done.map((g) => `<div class="wall-item done" data-item="game" data-id="${g.id}" data-goto="library"><div class="cover">${coverInner(g.cover, g.title, g.platform)}<span class="wall-badge">✓</span></div>
+          <div class="t">${h(g.title)}</div><div class="muted small">${h(shortPlatform(g.platform || ''))}${g.completedAt ? ' · ' + fmt.date(g.completedAt) : ''}</div></div>`).join('')}</div>` : ''}`;
   },
 
   years() {
@@ -260,39 +341,124 @@ const Insights = {
       </div>`;
   },
 
-  // ---------- Insurance report (PDF) ----------
+  // ---------- Report (PDF) with selectable building blocks ----------
 
-  reportHtml() {
-    const items = this.valuables();
+  REPORT_PARTS: {
+    summary: 'Zusammenfassung (Kaufwert, Zeitwert, Differenz)',
+    chart: 'Wertentwicklung als Grafik',
+    stats: 'Statistik (Plattformen, Spielstand)',
+    games: 'Spiele (physisch)',
+    digital: 'Digitale Spiele',
+    consoles: 'Konsolen',
+    accessories: 'Zubehör & Sammlerstücke',
+    photos: 'Zustandsfotos in der Liste',
+    signature: 'Unterschriftszeile'
+  },
+  REPORT_COLS: {
+    inventory: 'Inventar-Nr.', condition: 'Zustand / Ausführung', location: 'Lagerort',
+    purchaseDate: 'Kaufdatum', price: 'Kaufpreis', value: 'Zeitwert', diff: 'Wertänderung'
+  },
+  REPORT_PRESETS: {
+    insurance: { label: 'Versicherung', title: 'Versicherungsübersicht Spielesammlung',
+      parts: ['summary', 'games', 'consoles', 'accessories', 'photos', 'signature'], cols: ['inventory', 'condition', 'purchaseDate', 'price', 'value'] },
+    personal: { label: 'Für mich', title: 'Meine Spielesammlung',
+      parts: ['summary', 'chart', 'stats', 'games', 'digital', 'consoles', 'accessories'], cols: ['inventory', 'condition', 'location', 'price', 'value', 'diff'] },
+    list: { label: 'Inventarliste', title: 'Inventarliste',
+      parts: ['games', 'consoles', 'accessories'], cols: ['inventory', 'condition', 'location'] }
+  },
+
+  reportOptions() {
+    const saved = Store.settings.report || {};
+    const p = this.REPORT_PRESETS[saved.preset] || this.REPORT_PRESETS.insurance;
+    return { preset: saved.preset || 'insurance', title: saved.title || p.title, parts: saved.parts || p.parts, cols: saved.cols || p.cols };
+  },
+
+  openReport() {
+    const o = this.reportOptions();
+    const box = (name, val, label, on) => `<label class="check-line"><input type="checkbox" name="${name}" value="${val}" ${on ? 'checked' : ''}><span>${h(label)}</span></label>`;
+    openModal({
+      title: 'Bericht erstellen', subtitle: 'Wähle aus, was im PDF stehen soll', cls: 'wide',
+      body: `<div class="field full"><span>Vorlage</span><div class="seg text report-presets">${Object.entries(this.REPORT_PRESETS).map(([k, p]) => `<button type="button" class="${o.preset === k ? 'on' : ''}" data-preset="${k}">${p.label}</button>`).join('')}</div></div>
+        <div class="fields" style="margin-top:12px">${field('Titel', input('title', o.title), { full: true })}</div>
+        <div class="report-cols">
+          <div><div class="sub-label">Inhalt</div>${Object.entries(this.REPORT_PARTS).map(([k, l]) => box('parts', k, l, o.parts.includes(k))).join('')}</div>
+          <div><div class="sub-label">Spalten der Listen</div>${Object.entries(this.REPORT_COLS).map(([k, l]) => box('cols', k, l, o.cols.includes(k))).join('')}</div>
+        </div>`,
+      footer: `<button class="btn" data-modal-cancel>Abbrechen</button><button class="btn primary" data-submit>${icon('download')}PDF erstellen</button>`,
+      onMount: (el) => {
+        let preset = o.preset;
+        const setChecks = (name, list) => { for (const c of $$(`[name="${name}"]`, el)) c.checked = list.includes(c.value); };
+        for (const b of $$('[data-preset]', el)) b.onclick = () => {
+          preset = b.dataset.preset;
+          const p = this.REPORT_PRESETS[preset];
+          for (const x of $$('[data-preset]', el)) x.classList.toggle('on', x === b);
+          el.querySelector('[name="title"]').value = p.title;
+          setChecks('parts', p.parts); setChecks('cols', p.cols);
+        };
+        el.querySelector('[data-modal-cancel]').onclick = () => closeModal('cancel');
+        el.querySelector('[data-submit]').onclick = async () => {
+          const pick = (name) => $$(`[name="${name}"]`, el).filter((c) => c.checked).map((c) => c.value);
+          const opts = { preset, title: el.querySelector('[name="title"]').value.trim() || 'Spielesammlung', parts: pick('parts'), cols: pick('cols') };
+          Store.settings.report = opts;
+          Store.save();
+          closeModal('ok');
+          await this.exportReport(opts);
+        };
+      }
+    });
+  },
+
+  reportHtml(o = this.reportOptions()) {
+    const has = (k) => o.parts.includes(k);
+    const col = (k) => o.cols.includes(k);
     const now = today();
     const owner = 'Kristian Steinbeck';
-    const groups = [['game', 'Spiele (physisch)'], ['console', 'Konsolen'], ['accessory', 'Zubehör & Sammlerstücke']];
-    const total = items.reduce((s, [x]) => s + itemValue(x), 0);
-    const totalPrice = items.reduce((s, [x]) => s + (Number(x.price) || 0), 0);
     const esc = (v) => h(v == null ? '' : String(v));
     const money = (v) => (v == null || v === '' ? '–' : Number(v).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }));
     const img = (name) => (name ? `<img src="${esc(window.api.coverUrl(name))}">` : '');
-    const cond = (x, k) => [CONDITION[x.condition]?.label, k === 'game' && x.edition && x.edition !== 'standard' ? EDITION[x.edition].label : x.edition && k !== 'game' ? x.edition : '', x.region ? REGION[x.region] : ''].filter(Boolean).join(' · ');
-    const section = ([k, title]) => {
-      const list = items.filter(([, kk]) => kk === k).map(([x]) => x).sort((a, b) => compareText(Inventory.label(a), Inventory.label(b)));
-      if (!list.length) return '';
-      const sum = list.reduce((s, x) => s + itemValue(x), 0);
-      return `<h2>${title} <span>${list.length} Stück · ${money(sum)}</span></h2>
-        <table><thead><tr><th class="pic"></th><th>Inv.-Nr.</th><th>Bezeichnung</th><th>Zustand / Ausführung</th><th>Kauf</th><th class="r">Kaufpreis</th><th class="r">Zeitwert</th></tr></thead><tbody>
-        ${list.map((x) => {
-          const photos = (x.attachments || []).filter((a) => a.type === 'image' && a.kind !== 'receipt').slice(0, 4);
+    const items = this.valuables();
+    const total = items.reduce((s, [x]) => s + itemValue(x), 0);
+    const totalPrice = items.reduce((s, [x]) => s + (Number(x.price) || 0), 0);
+    const cond = (x, k) => [x.format === 'digital' ? 'Digital' + (x.store ? ' · ' + x.store : '') : CONDITION[x.condition]?.label,
+      k === 'game' && x.edition && x.edition !== 'standard' ? EDITION[x.edition].label : k !== 'game' && x.edition ? x.edition : '',
+      x.region ? REGION[x.region] : ''].filter(Boolean).join(' · ');
+    const groups = [['games', 'game', 'Spiele (physisch)', Store.games.filter((g) => g.format !== 'digital')],
+      ['digital', 'game', 'Digitale Spiele', Store.games.filter((g) => g.format === 'digital')],
+      ['consoles', 'console', 'Konsolen', Store.consoles], ['accessories', 'accessory', 'Zubehör & Sammlerstücke', Store.accessories]];
+    const head = ['<th class="pic"></th>', col('inventory') ? '<th>Inv.-Nr.</th>' : '', '<th>Bezeichnung</th>', col('condition') ? '<th>Zustand / Ausführung</th>' : '',
+      col('location') ? '<th>Lagerort</th>' : '', col('purchaseDate') ? '<th>Kauf</th>' : '', col('price') ? '<th class="r">Kaufpreis</th>' : '',
+      col('value') ? '<th class="r">Zeitwert</th>' : '', col('diff') ? '<th class="r">±</th>' : ''].join('');
+    const section = ([key, k, title, list]) => {
+      if (!has(key) || !list.length) return '';
+      list = [...list].sort((a, b) => compareText(Inventory.label(a), Inventory.label(b)));
+      const sum = list.reduce((s, x) => s + (x.format === 'digital' ? 0 : itemValue(x)), 0);
+      return `<h2>${title} <span>${list.length} Stück${key === 'digital' ? '' : ' · ' + money(sum)}</span></h2>
+        <table><thead><tr>${head}</tr></thead><tbody>${list.map((x) => {
+          const photos = has('photos') ? (x.attachments || []).filter((a) => a.type === 'image' && a.kind !== 'receipt').slice(0, 4) : [];
           const receipts = (x.attachments || []).filter((a) => a.kind === 'receipt').length;
-          return `<tr><td class="pic">${img(x.cover)}</td><td class="mono">${esc(x.inventory)}</td>
+          const diff = x.value != null && x.price != null ? Number(x.value) - Number(x.price) : null;
+          return `<tr><td class="pic">${img(x.cover)}</td>
+            ${col('inventory') ? `<td class="mono">${esc(x.inventory)}</td>` : ''}
             <td><b>${esc(Inventory.label(x))}</b><small>${esc([x.platform, x.model, x.serial ? 'S/N ' + x.serial : ''].filter(Boolean).join(' · '))}</small>
               ${photos.length ? `<div class="ph">${photos.map((a) => img(a.file)).join('')}</div>` : ''}</td>
-            <td>${esc(cond(x, k))}${receipts ? `<small>${receipts} Beleg${receipts === 1 ? '' : 'e'} vorhanden</small>` : ''}</td>
-            <td>${esc(x.purchaseDate ? fmt.date(x.purchaseDate) : '')}<small>${esc(x.seller || '')}</small></td>
-            <td class="r">${money(x.price)}</td>
-            <td class="r"><b>${money(itemValue(x))}</b><small>${x.value != null ? (x.valueDate ? 'Schätzung ' + fmt.date(x.valueDate) : 'Schätzung') : 'Kaufpreis'}</small></td></tr>`;
+            ${col('condition') ? `<td>${esc(cond(x, k))}${receipts ? `<small>${receipts} Beleg${receipts === 1 ? '' : 'e'} vorhanden</small>` : ''}</td>` : ''}
+            ${col('location') ? `<td>${esc(Inventory.locationText(x))}</td>` : ''}
+            ${col('purchaseDate') ? `<td>${esc(x.purchaseDate ? fmt.date(x.purchaseDate) : '')}<small>${esc(x.seller || '')}</small></td>` : ''}
+            ${col('price') ? `<td class="r">${money(x.price)}</td>` : ''}
+            ${col('value') ? `<td class="r">${x.format === 'digital' ? '–' : `<b>${money(itemValue(x))}</b><small>${x.value != null ? (x.valueDate ? 'Schätzung ' + fmt.date(x.valueDate) : 'Schätzung') : 'Kaufpreis'}</small>`}</td>` : ''}
+            ${col('diff') ? `<td class="r ${diff == null ? '' : diff >= 0 ? 'ok' : 'bad'}">${diff == null ? '–' : (diff >= 0 ? '+' : '') + money(diff)}</td>` : ''}</tr>`;
         }).join('')}</tbody></table>`;
     };
-    return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Versicherungsübersicht</title><style>
-      * { box-sizing: border-box; } body { font: 9.5px/1.35 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #1d1d1f; margin: 0; }
+    const series = has('chart') ? this.valueSeries() : [];
+    const statsBlock = () => {
+      const games = Store.games;
+      const rows = (entries) => entries.sort((a, b) => b[1] - a[1]).slice(0, 8).map(([l, v]) => `<tr><td>${esc(l)}</td><td class="r">${v}</td></tr>`).join('');
+      return `<h2>Statistik</h2><div class="two"><table><thead><tr><th>Plattform</th><th class="r">Spiele</th></tr></thead><tbody>${rows(this.counts(games, (g) => g.platform || 'Ohne Plattform'))}</tbody></table>
+        <table><thead><tr><th>Spielstand</th><th class="r">Spiele</th></tr></thead><tbody>${rows(this.counts(games, (g) => (STATUS[g.status] || STATUS.backlog).label))}</tbody></table></div>`;
+    };
+    return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(o.title)}</title><style>
+      :root { --accent: #5b62ea; --faint: #9a9aa2; --line: #e6e6ea; --muted: #6e6e76; --font: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+      * { box-sizing: border-box; } body { font: 9.5px/1.35 var(--font); color: #1d1d1f; margin: 0; }
       h1 { font-size: 20px; margin: 0 0 2px; } .sub { color: #666; margin-bottom: 14px; }
       .sum { display: flex; gap: 10px; margin: 10px 0 16px; } .sum div { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; }
       .sum b { display: block; font-size: 15px; margin-top: 2px; } .sum small { color: #666; }
@@ -300,29 +466,38 @@ const Insights = {
       table { width: 100%; border-collapse: collapse; } th { text-align: left; font-size: 8px; text-transform: uppercase; letter-spacing: .04em; color: #666; padding: 4px; border-bottom: 1px solid #ccc; }
       td { padding: 5px 4px; border-bottom: 1px solid #eee; vertical-align: top; } tr { page-break-inside: avoid; }
       td small { display: block; color: #777; font-size: 8px; } .r { text-align: right; white-space: nowrap; } .mono { font-family: Menlo, Consolas, monospace; font-size: 8.5px; white-space: nowrap; }
+      .ok { color: #2f9e55; } .bad { color: #e0453a; }
       .pic { width: 34px; } .pic img { width: 30px; height: 38px; object-fit: cover; border-radius: 2px; }
       .ph { display: flex; gap: 3px; margin-top: 4px; } .ph img { width: 44px; height: 33px; object-fit: cover; border-radius: 2px; }
+      .two { display: flex; gap: 16px; } .two table { flex: 1; }
+      .line-chart { width: 100%; height: auto; } .line-chart .gl { stroke: #e6e6ea; } .line-chart .ax { fill: #6e6e76; font-size: 11px; }
+      .legend { display: flex; gap: 14px; font-size: 9px; color: #666; } .legend i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; }
       .foot { margin-top: 18px; color: #666; font-size: 8.5px; border-top: 1px solid #ddd; padding-top: 8px; }
       .sign { margin-top: 30px; display: flex; gap: 40px; } .sign div { flex: 1; border-top: 1px solid #999; padding-top: 3px; color: #666; font-size: 8.5px; }
     </style></head><body>
-      <h1>Versicherungsübersicht Spielesammlung</h1>
+      <h1>${esc(o.title)}</h1>
       <div class="sub">${esc(owner)} · Stand ${now.toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' })} · erstellt mit Spielregal</div>
-      <div class="sum">
+      ${has('summary') ? `<div class="sum">
         <div><small>Zeitwert gesamt</small><b>${money(total)}</b></div>
-        <div><small>Kaufwert gesamt</small><b>${money(totalPrice)}</b></div>
-        <div><small>Anzahl Gegenstände</small><b>${items.length}</b></div>
-        <div><small>Mit Fotos / Belegen</small><b>${items.filter(([x]) => (x.attachments || []).length).length}</b></div>
-      </div>
+        <div><small>Kaufwert gesamt (Investition)</small><b>${money(totalPrice)}</b></div>
+        <div><small>Differenz</small><b class="${total >= totalPrice ? 'ok' : 'bad'}">${total >= totalPrice ? '+' : ''}${money(total - totalPrice)}</b></div>
+        <div><small>Gegenstände (physisch)</small><b>${items.length}</b></div>
+      </div>` : ''}
+      ${has('chart') && series.length ? `<h2>Wertentwicklung</h2>${this.lineChart(series.map((p) => this.monthLabel(p.month)), [
+        { name: 'Sammlungswert', color: '#5b62ea', values: series.map((p) => Math.round(p.value)) },
+        { name: 'Kaufwert', color: '#9a9aa2', dash: true, values: series.map((p) => Math.round(p.spent)) }], { height: 220 })}` : ''}
+      ${has('stats') ? statsBlock() : ''}
       ${groups.map(section).join('')}
-      <div class="foot">Zeitwert: letzte Marktwert-Schätzung (Median vergleichbarer eBay.de-Angebote) zum angegebenen Datum, sonst Kaufpreis. Digitale Spiele sind nicht enthalten. Fotos zeigen den dokumentierten Zustand; Kaufbelege sind in Spielregal hinterlegt und können auf Anfrage vorgelegt werden.</div>
-      <div class="sign"><div>Ort, Datum</div><div>Unterschrift</div></div>
+      ${col('value') ? '<div class="foot">Zeitwert: letzte Marktwert-Schätzung (Median vergleichbarer eBay.de-Angebote) zum angegebenen Datum, sonst Kaufpreis. Digitale Spiele zählen nicht zum Wert.</div>' : ''}
+      ${has('signature') ? '<div class="sign"><div>Ort, Datum</div><div>Unterschrift</div></div>' : ''}
     </body></html>`;
   },
 
-  async exportReport() {
-    const name = `Spielregal-Versicherungsbericht-${isoDate(today())}`;
+  async exportReport(opts) {
+    const o = opts || this.reportOptions();
+    const name = `Spielregal-${(o.title || 'Bericht').replace(/[^\wäöüÄÖÜß -]+/g, '').trim().replace(/\s+/g, '-')}-${isoDate(today())}`;
     try {
-      const ok = await window.api.reportPdf(this.reportHtml(), name);
+      const ok = await window.api.reportPdf(this.reportHtml(o), name);
       if (ok) toast('Bericht als PDF gesichert');
     } catch (err) { toast('PDF konnte nicht erstellt werden: ' + err.message); }
   },
@@ -336,7 +511,7 @@ const Insights = {
     const tab = INSIGHT_TABS[state.insightTab] ? state.insightTab : 'stats';
     return `${title}<span style="flex:1"></span>
       <div class="seg text">${Object.entries(INSIGHT_TABS).map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-insight-tab="${k}">${l}</button>`).join('')}</div>
-      <button class="btn" data-insight="report" title="Liste aller physischen Gegenstände mit Wert, Fotos und Belegen">${icon('download')}Versicherungsbericht</button>`;
+      <button class="btn" data-insight="report" title="PDF-Bericht für dich oder die Versicherung zusammenstellen">${icon('download')}Bericht</button>`;
   }
 };
 
@@ -348,7 +523,8 @@ const Insights = {
     const t = e.target.closest('[data-insight-tab], [data-insight]');
     if (!t) return;
     if (t.dataset.insightTab) { App.state.insightTab = t.dataset.insightTab; App.savePrefs(); App.renderToolbar(); App.renderContent(); $('#content').scrollTop = 0; return; }
-    if (t.dataset.insight === 'report') Insights.exportReport();
+    if (t.dataset.insight === 'report') Insights.openReport();
+    if (t.dataset.insight === 'cabinet-refresh') { t.disabled = true; Insights.refreshCabinet(t).finally(() => { t.disabled = false; }); }
   });
   document.addEventListener('change', (e) => {
     if (e.target.matches && e.target.matches('[data-insight-year]')) { App.state.insightYear = e.target.value; App.renderContent(); }

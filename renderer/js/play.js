@@ -1,5 +1,13 @@
 /* Playing: ratings, play timer and diary, play queue ("up next"), completion dates and the shelf view */
 
+const SPINE_CODES = {
+  'game boy': 'GB', 'game boy color': 'GBC', 'game boy advance': 'GBA', 'gamecube': 'GC', 'nintendo 64': 'N64', 'nes': 'NES', 'snes': 'SNES',
+  'nintendo ds': 'DS', 'nintendo 3ds': '3DS', 'wii': 'Wii', 'wii u': 'Wii U', 'nintendo switch': 'Switch', 'nintendo switch 2': 'Switch 2',
+  'playstation': 'PS1', 'playstation 2': 'PS2', 'playstation 3': 'PS3', 'playstation 4': 'PS4', 'playstation 5': 'PS5', 'psp': 'PSP', 'ps vita': 'Vita',
+  'xbox': 'Xbox', 'xbox 360': '360', 'xbox one': 'One', 'xbox series x|s': 'Series', 'mega drive': 'MD', 'master system': 'SMS', 'game gear': 'GG', 'dreamcast': 'DC', 'pc': 'PC'
+};
+const spineCode = (p) => SPINE_CODES[String(p || '').toLowerCase()] || shortPlatform(p || '').slice(0, 6);
+
 const BRAND_COLORS = { Sony: '#2a5bd7', Nintendo: '#e4000f', Microsoft: '#107c10', Sega: '#1c4fa0', PC: '#55606e', Sonstige: '#7a7a85' };
 
 const Play = {
@@ -158,7 +166,7 @@ const Play = {
     const digital = g.format === 'digital';
     return `<div class="spine ${thin ? 'thin' : ''} ${digital ? 'digital' : ''} ${state.selected.game === g.id ? 'sel' : ''}" data-item="game" data-id="${g.id}"
         style="--band:${BRAND_COLORS[maker] || BRAND_COLORS.Sonstige};--bg:hsl(${hue} 28% 30%);--bg2:hsl(${hue} 34% 18%)" title="${h(g.title)}${g.platform ? ' · ' + h(g.platform) : ''}">
-      <span class="band">${h(shortPlatform(g.platform || ''))}</span>
+      <span class="band">${h(spineCode(g.platform))}</span>
       <span class="spine-t">${h(g.title)}</span>
       ${g.rating ? `<span class="spine-r">${'★'.repeat(g.rating)}</span>` : ''}
       <span class="pop">${coverInner(g.cover, g.title, g.platform)}</span>

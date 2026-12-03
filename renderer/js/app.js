@@ -447,6 +447,8 @@ const App = {
       case 'delete': return item && deleteItem(Extras.storeOf(kind), item);
       case 'sample': insertSampleData(); return this.render();
       case 'settings': return openSettings((el && el.dataset.settingsTab) || 'general');
+      case 'filter-toggle': s.filterOpen = !s.filterOpen; return this.renderToolbar();
+      case 'filter-reset': s.statusFilter = ''; s.formatFilter = ''; this.savePrefs(); this.renderToolbar(); return this.renderContent();
       case 'toggle-inspector':
         s.inspector = !s.inspector; this.savePrefs(); this.renderToolbar(); return this.renderInspector();
       case 'label-print': return item && printLabels([labelFor(item, kind)], 'single');

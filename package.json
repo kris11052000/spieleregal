@@ -1,7 +1,7 @@
 {
   "name": "spielregal",
   "productName": "Spielregal",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Verwaltung für Videospiele, Konsolen, Wartung und Wunschliste",
   "main": "main.js",
   "author": "Kristian Steinbeck",
@@ -41,6 +41,7 @@
       "igdb.js",
       "services.js",
       "imagefit.js",
+      "pdftext.js",
       "renderer/**/*",
       "!renderer/test.html",
       "package.json"
@@ -96,6 +97,10 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "language": "1031"
-    }
+    },
+    "asar": false
+  },
+  "dependencies": {
+    "tesseract.js": "^6.0.1"
   }
 }

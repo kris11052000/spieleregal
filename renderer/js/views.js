@@ -40,6 +40,31 @@ function emptyState(iconName, title, text, actions = '') {
   return `<div class="empty"><div>${icon(iconName)}<h2>${h(title)}</h2><p>${h(text)}</p><div class="acts">${actions}</div></div></div>`;
 }
 
+/** Library filters (status, format, storage location) behind one button with a count of active filters */
+function libraryFilterButton(state) {
+  const active = [state.statusFilter, state.formatFilter].filter(Boolean).length;
+  const locs = Inventory.distinct('location');
+  return `<div class="filter-wrap">
+    <button class="btn ${active ? 'on' : ''}" data-action="filter-toggle" title="Filtern nach Status, Format und Lagerort">${icon('filter')}Filter${active ? `<span class="filter-n">${active}</span>` : ''}</button>
+    <div class="filter-pop" ${state.filterOpen ? '' : 'hidden'}>
+      <label class="fp-row"><span>Status</span><select class="select" data-pref="statusFilter">
+        <option value="">Alle</option>
+        ${Object.entries(STATUS).map(([k, s]) => `<option value="${k}" ${state.statusFilter === k ? 'selected' : ''}>${s.label}</option>`).join('')}
+        <option value="loaned" ${state.statusFilter === 'loaned' ? 'selected' : ''}>Verliehen</option>
+        <option value="incomplete" ${state.statusFilter === 'incomplete' ? 'selected' : ''}>Unvollständig</option>
+        ${locs.length ? `<optgroup label="Lagerort">${locs.map((l) => `<option value="loc:${h(l)}" ${state.statusFilter === 'loc:' + l ? 'selected' : ''}>${h(l)}</option>`).join('')}
+          <option value="loc:" ${state.statusFilter === 'loc:' ? 'selected' : ''}>Ohne Lagerort</option></optgroup>` : ''}
+      </select></label>
+      <label class="fp-row"><span>Format</span><select class="select" data-pref="formatFilter">
+        <option value="">Physisch + Digital</option>
+        <option value="physical" ${state.formatFilter === 'physical' ? 'selected' : ''}>Nur physisch</option>
+        <option value="digital" ${state.formatFilter === 'digital' ? 'selected' : ''}>Nur digital</option>
+      </select></label>
+      ${active ? `<button class="btn small ghost" data-action="filter-reset">${icon('close')}Filter zurücksetzen</button>` : ''}
+    </div>
+  </div>`;
+}
+
 const Views = {
 
   // ---------- Seitenleiste ----------
@@ -81,26 +106,13 @@ const Views = {
     switch (state.view) {
       case 'library':
         return `${title}${search('Titel, Reihe, Inventar-Nr. …')}
-          <select class="select" data-pref="statusFilter" title="Status">
-            <option value="">Alle Einträge</option>
-            ${Object.entries(STATUS).map(([k, s]) => `<option value="${k}" ${state.statusFilter === k ? 'selected' : ''}>${s.label}</option>`).join('')}
-            <option value="loaned" ${state.statusFilter === 'loaned' ? 'selected' : ''}>Verliehen</option>
-            <option value="incomplete" ${state.statusFilter === 'incomplete' ? 'selected' : ''}>Unvollständig</option>
-            ${(() => { const locs = Inventory.distinct('location'); return locs.length ? `<optgroup label="Lagerort">
-              ${locs.map((l) => `<option value="loc:${h(l)}" ${state.statusFilter === 'loc:' + l ? 'selected' : ''}>${h(l)}</option>`).join('')}
-              <option value="loc:" ${state.statusFilter === 'loc:' ? 'selected' : ''}>Ohne Lagerort</option></optgroup>` : ''; })()}
-          </select>
-          <select class="select" data-pref="formatFilter" title="Physisch / Digital">
-            <option value="">Physisch + Digital</option>
-            <option value="physical" ${state.formatFilter === 'physical' ? 'selected' : ''}>Nur physisch</option>
-            <option value="digital" ${state.formatFilter === 'digital' ? 'selected' : ''}>Nur digital</option>
-          </select>
-          <select class="select" data-pref="sort" title="Sortieren nach">
+          ${libraryFilterButton(state)}
+          <label class="sel-lbl" title="Reihenfolge der Spiele"><span>Sortieren</span><select class="select" data-pref="sort">
             ${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${state.sort === k ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
-          <select class="select" data-pref="group" title="Gruppieren nach">
-            ${Object.entries(GROUPS).map(([k, l]) => `<option value="${k}" ${state.group === k ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
+          </select></label>
+          <label class="sel-lbl" title="Spiele in Abschnitte aufteilen"><span>Gruppieren</span><select class="select" data-pref="group">
+            ${Object.entries(GROUPS).map(([k, l]) => `<option value="${k}" ${state.group === k ? 'selected' : ''}>${k === 'off' ? 'Keine' : l}</option>`).join('')}
+          </select></label>
           <div class="seg"><button class="${state.layout === 'grid' ? 'on' : ''}" data-layout="grid" title="Raster">${icon('grid')}</button><button class="${state.layout === 'list' ? 'on' : ''}" data-layout="list" title="Liste">${icon('list')}</button></div>
           ${Accounts.anyConnected ? `<button class="icon-btn" data-action="sync" title="Trophäen & Erfolge abgleichen">${icon('star')}</button>` : ''}
           ${add('Spiel')}${inspectorBtn}`;
@@ -268,13 +280,14 @@ const Views = {
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(c);
     }
+    const order = brandOrder();
     const keys = [...groups.keys()].sort((a, b) => {
-      const ia = BRAND_ORDER.indexOf(a), ib = BRAND_ORDER.indexOf(b);
+      const ia = order.indexOf(a), ib = order.indexOf(b);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || compareText(a, b);
     });
     return `<div class="pad">${keys.map((k) => `
-      <div class="group">
-        <div class="group-head"><h2>${h(k)}</h2><span class="n">${groups.get(k).length}</span></div>
+      <div class="group brand-group" data-brand="${h(k)}">
+        <div class="group-head" draggable="true" title="Ziehen, um die Reihenfolge der Hersteller zu ändern"><span class="grip">${icon('grip')}</span><h2>${h(k)}</h2><span class="n">${groups.get(k).length}</span></div>
         <div class="grid wide">${groups.get(k).map((c) => this.consoleCard(c, state)).join('')}</div>
       </div>`).join('')}</div>`;
   },

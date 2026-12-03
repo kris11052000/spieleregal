@@ -100,7 +100,8 @@ window.api.reportPdf = async (html, name) => { window.__report = { html, name };
     { source: 'psn', id: 'NPWR03', service: 'trophy2', name: "Marvel's Spider-Man 2", platforms: ['PlayStation 5'], icon: '', progress: 34, earned: { platinum: 0, gold: 1, silver: 4, bronze: 12 }, defined: { platinum: 1, gold: 5, silver: 10, bronze: 26 }, lastPlayed: '2026-10-12T20:00:00Z', playtime: 22.5 },
     { source: 'psn', id: 'NPWR04', service: 'trophy', name: 'Ghost of Tsushima DIRECTOR’S CUT', platforms: ['PlayStation 4'], icon: '', progress: 35, earned: { platinum: 0, gold: 0, silver: 3, bronze: 20 }, defined: { platinum: 1, gold: 3, silver: 12, bronze: 60 }, lastPlayed: '2026-01-01T20:00:00Z', playtime: 30 }
   ];
-  const TROPHIES = Array.from({ length: 14 }, (_, i) => ({ id: 'psn:' + i, name: ['Elden Lord', 'Gefallener Fürst', 'Schildträger', 'Zauberer', 'Heiler', 'Legendärer Talisman', 'Legendäre Waffe', 'Malenia', 'Mohg', 'Radahn', 'Rennala', 'Rykard', 'Godrick', 'Margit'][i], detail: 'Beschreibung ' + i, kind: i === 0 ? 'platinum' : i < 3 ? 'gold' : i < 7 ? 'silver' : 'bronze', done: i > 5, hidden: false }));
+  const TROPHIES = Array.from({ length: 14 }, (_, i) => ({ id: 'psn:' + i, name: ['Elden Lord', 'Gefallener Fürst', 'Schildträger', 'Zauberer', 'Heiler', 'Legendärer Talisman', 'Legendäre Waffe', 'Malenia', 'Mohg', 'Radahn', 'Rennala', 'Rykard', 'Godrick', 'Margit'][i], detail: 'Beschreibung ' + i, kind: i === 0 ? 'platinum' : i < 3 ? 'gold' : i < 7 ? 'silver' : 'bronze', done: i === 0 || i > 5, hidden: false,
+    earnedAt: i === 0 || i > 5 ? `2025-0${(i % 9) + 1}-1${i % 9}T20:00:00Z` : '', rate: [4.2, 9, 15, 30, 35, 40, 50, 60, 2.1, 70, 75, 80, 85, 90][i] }));
   Object.assign(window.api, {
     accountsStatus: async () => JSON.parse(JSON.stringify(st)),
     psnConnect: async (n) => (String(n).length >= 64 ? (st.psn = { connected: true, onlineId: 'Kris1105' }, persist(), ok(st.psn, 400)) : fail('input', 'Das sieht nicht nach einem gültigen NPSSO-Code aus (64 Zeichen, nur Buchstaben und Ziffern).')),
@@ -132,13 +133,9 @@ window.api.reportPdf = async (html, name) => { window.__report = { html, name };
       <h2>Welt 2</h2><table><tr><th>Level</th><th>Münze</th></tr><tr><td>2-1</td><td>Sternenmünze 1</td></tr><tr><td>2-1</td><td>Sternenmünze 2</td></tr></table>
       <h2>Siehe auch</h2><ul><li>Super Mario Bros.</li></ul></body></html>` }, 200) : fail('network', 'Seite nicht erreichbar.')),
     attachAdd: async (kind) => (kind === 'receipt' ? [{ file: 'aaaa-1111.pdf', type: 'pdf', name: 'Rechnung MediaMarkt.pdf' }] : [{ file: 'bbbb-2222.jpg', type: 'image', name: 'disc.jpg' }, { file: 'cccc-3333.jpg', type: 'image', name: 'huelle.jpg' }]),
+    attachText: async () => 'MediaMarkt Online\nRechnungsdatum: 14.03.2025\nSuper Mario Bros. Wonder 49,99 EUR\nMwSt 19% 7,98 EUR\nGesamtbetrag 49,99 EUR',
     attachOpen: async () => true,
     attachDelete: async () => true,
-    commonsSearch: async (q) => ok([
-      { title: 'Nintendo Game Boy Color FL', url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/x/PS5-slim.png/800px-PS5-slim.png', thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/x/PS5-slim.png/800px-PS5-slim.png', width: 2000, height: 1500 },
-      { title: 'Game Boy Color teal', url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/x/PS5-slim.png/800px-PS5-slim.png', thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/x/PS5-slim.png/800px-PS5-slim.png', width: 1800, height: 1400 }
-    ], 200),
-    coverProduct: async (name) => { const n = 'p' + Math.random().toString(16).slice(2) + '.jpg'; window.__covers[n] = window.__covers[name]; return n; },
     wikiImage: async (names) => ok('https://upload.wikimedia.org/wikipedia/commons/thumb/x/PS5-slim.png/800px-PS5-slim.png', 150)
   });
   // Wikipedia-Foto simulieren

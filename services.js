@@ -1,4 +1,4 @@
-// Spielregal – PSN, Xbox (OpenXBL), eBay-Wertschätzung, Wikipedia-Bilder
+// Spielregal – PSN, Xbox (OpenXBL), eBay-Wertschätzung
 // PSN und Xbox sind inoffizielle Schnittstellen und können sich jederzeit ändern.
 
 const fs = require('fs');
@@ -179,7 +179,9 @@ function createPsn({ configFile, fetchImpl, getNoRedirect }) {
         detail: t.trophyDetail || '',
         kind: t.trophyType || 'bronze',
         done: !!e.earned,
-        hidden: !!t.trophyHidden
+        hidden: !!t.trophyHidden,
+        earnedAt: e.earnedDateTime || '',
+        rate: e.trophyEarnedRate != null ? Number(e.trophyEarnedRate) : (t.trophyEarnedRate != null ? Number(t.trophyEarnedRate) : null)
       };
     });
   }
@@ -268,7 +270,9 @@ function createXbox({ configFile, fetchImpl }) {
         detail: a.description || a.lockedDescription || '',
         kind: gs ? gs + 'G' : 'erfolg',
         done: a.progressState === 'Achieved',
-        hidden: !!a.isSecret
+        hidden: !!a.isSecret,
+        earnedAt: (a.progression && a.progression.timeUnlocked && !/^0001/.test(a.progression.timeUnlocked)) ? a.progression.timeUnlocked : '',
+        rate: a.rarity && a.rarity.currentPercentage != null ? Number(a.rarity.currentPercentage) : null
       };
     });
   }
@@ -439,59 +443,4 @@ function createEbay({ configFile, fetchImpl }) {
   return { estimate, saveConfig, status, test };
 }
 
-// =====================================================================
-// Wikipedia: Produktfoto für Konsolen
-// =====================================================================
-
-async function wikipediaImage(fetchImpl, names) {
-  for (const lang of ['de', 'en']) {
-    for (const name of names.filter(Boolean)) {
-      try {
-        const res = await fetchImpl(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/ /g, '_'))}`, {
-          headers: { Accept: 'application/json', 'Api-User-Agent': 'Spielregal/0.3 (Sammlungsverwaltung)' }
-        });
-        if (!res.ok) continue;
-        const j = await res.json();
-        const orig = j.originalimage || {};
-        const thumb = j.thumbnail || {};
-        let src = '';
-        if (orig.source && (orig.width || 0) <= 1600) src = orig.source;
-        else if (thumb.source && (orig.width || 0) >= 800) src = thumb.source.replace(/\/(\d+)px-/, '/800px-');
-        else src = thumb.source || orig.source || '';
-        if (src && /upload\.wikimedia\.org/.test(src) && !/logo|\.svg/i.test(src)) return src;
-      } catch (_) { /* nächster Versuch */ }
-      await sleep(50);
-    }
-  }
-  return '';
-}
-
-/** Produktfotos auf Wikimedia Commons suchen */
-async function commonsSearch(fetchImpl, query) {
-  if (!query.trim()) return [];
-  const params = new URLSearchParams({
-    action: 'query', format: 'json', generator: 'search', gsrnamespace: '6', gsrlimit: '36',
-    gsrsearch: query + ' filetype:bitmap', prop: 'imageinfo', iiprop: 'url|size|mime', iiurlwidth: '1600'
-  });
-  const res = await fetchImpl('https://commons.wikimedia.org/w/api.php?' + params, {
-    headers: { Accept: 'application/json', 'Api-User-Agent': 'Spielregal/0.5 (Sammlungsverwaltung)', 'User-Agent': 'Spielregal/0.5 (Sammlungsverwaltung)' }
-  });
-  if (!res.ok) throw new ServiceError('network', 'Wikimedia Commons ist nicht erreichbar (' + res.status + ').');
-  const j = await res.json();
-  const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-  const out = [];
-  for (const p of pages) {
-    const ii = (p.imageinfo || [])[0];
-    if (!ii || !/jpeg|png|webp/.test(ii.mime || '')) continue;
-    if ((ii.width || 0) < 300 || (ii.height || 0) < 200) continue;
-    const big = ii.thumburl || ii.url;
-    const thumb = /\/\d+px-/.test(big) ? big.replace(/\/\d+px-/, '/360px-') : big;
-    out.push({
-      title: p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/[_-]+/g, ' '),
-      url: big, thumb, width: ii.width, height: ii.height
-    });
-  }
-  return out;
-}
-
-module.exports = { summarize, normWords, commonsSearch, createPsn, createXbox, createEbay, wikipediaImage, durationHours, xboxPlatform, ServiceError };
+module.exports = { summarize, normWords, createPsn, createXbox, createEbay, durationHours, xboxPlatform, ServiceError };
